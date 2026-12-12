@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GPX">
 <link rel="manifest" href="manifest.json">
-<title>GPX-sovellus 22.10.2026 – VoiceOver-alivalikko ja 16-suunnat</title>
+<title>Kartta ja paikat 12.12.2026</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
@@ -26,21 +26,11 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
   z-index:999; transition:top .1s; }
 .skip-link:focus { top:.5rem; }
 
-/* Tab bar */
-.tab-bar { display:flex; background:var(--surface); border-bottom:1px solid var(--border);
-  position:sticky; top:0; z-index:10; }
-.tab-btn { flex:1; min-height:52px; background:none; border:none;
-  border-bottom:3px solid transparent; color:var(--muted); font-family:inherit;
-  font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-  cursor:pointer; display:flex; align-items:center; justify-content:center; gap:.35rem;
-  transition:color .15s,border-color .15s; padding:0 .3rem; }
-.tab-btn[aria-selected="true"] { color:var(--blue); border-bottom-color:var(--blue); }
-.tab-btn:focus-visible { outline:3px solid var(--blue); outline-offset:-3px; }
 
 /* Panels */
-.panel { flex:1; padding:1rem; display:none; flex-direction:column; gap:.75rem;
+.panel { flex:1; padding:1rem; display:flex; flex-direction:column; gap:.75rem;
   padding-bottom:calc(1rem + var(--safe-b)); max-width:480px; width:100%; margin:0 auto; }
-.panel.active { display:flex; }
+
 
 /* Fields */
 .field { display:flex; flex-direction:column; gap:.3rem; }
@@ -192,16 +182,6 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden;
   clip:rect(0,0,0,0); white-space:nowrap; }
 
-/* Help button in tab bar area */
-.topbar { display:flex; align-items:stretch; background:var(--surface);
-  border-bottom:1px solid var(--border); position:sticky; top:0; z-index:10; }
-.topbar .tab-bar-inner { display:flex; flex:1; }
-.help-btn { background:none; border:none; border-left:1px solid var(--border);
-  color:var(--muted); font-family:inherit; font-size:.75rem; font-weight:700;
-  letter-spacing:.05em; padding:0 .9rem; cursor:pointer; min-height:52px;
-  display:flex; align-items:center; gap:.3rem; transition:color .15s; flex-shrink:0; }
-.help-btn:hover { color:var(--blue); }
-.help-btn:focus-visible { outline:3px solid var(--blue); outline-offset:-3px; }
 
 /* Kartta ja paikat: aineistoryhmät ja lähimmät-listat */
 .map-group-row { display:flex; flex-direction:column; gap:.45rem; }
@@ -216,9 +196,6 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 
 
 /* Uusi yksisivuinen käyttöliittymä */
-.topbar { display:none !important; }
-#panel-nav, #panel-rec { display:none !important; }
-#panel-map { display:flex !important; }
 .app-title { font-size:1.15rem; color:var(--blue); text-transform:uppercase; letter-spacing:.08em; margin:.1rem 0 .25rem; }
 .big-gps { min-height:68px; font-size:1.05rem; }
 .home-actions { display:grid; grid-template-columns:1fr 1fr; gap:.55rem; }
@@ -248,249 +225,13 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 <a href="#main-content" class="skip-link">Siirry pääsisältöön</a>
 <div id="srAnnounce" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 
-<!-- Top bar with tabs and help button -->
-<div class="topbar" role="banner">
-  <div class="tab-bar-inner" role="tablist" aria-label="Sovelluksen välilehdet">
-    <button class="tab-btn" role="tab" id="tab-nav" aria-selected="true"
-            aria-controls="panel-nav" onclick="switchTab('nav')">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-           stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="3 17 9 11 13 15 21 7"/>
-        <polyline points="14 7 21 7 21 14"/>
-      </svg>
-      Seuranta
-    </button>
-    <button class="tab-btn" role="tab" id="tab-rec" aria-selected="false"
-            aria-controls="panel-rec" onclick="switchTab('rec')">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <circle cx="12" cy="12" r="6"/>
-      </svg>
-      Tallennin
-    </button>
-    <button class="tab-btn" role="tab" id="tab-map" aria-selected="false"
-            aria-controls="panel-map" onclick="switchTab('map')">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-           stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6"/>
-        <line x1="9" y1="3" x2="9" y2="18"/>
-        <line x1="15" y1="6" x2="15" y2="21"/>
-      </svg>
-      Kartta ja paikat
-    </button>
-  </div>
-  <button class="help-btn" onclick="openHelp()" aria-label="Avaa käyttöohje"
-          aria-haspopup="dialog">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-         stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"/>
-      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-      <line x1="12" y1="17" x2="12.01" y2="17"/>
-    </svg>
-    Ohje
-  </button>
-</div>
 
 <main id="main-content">
 
-<!-- ══════ SEURANTA ══════ -->
-<section class="panel active" id="panel-nav" role="tabpanel" aria-labelledby="tab-nav">
-
-  <!-- GPX-tiedosto -->
-  <div class="field">
-    <label for="gpxFile">Lataa GPX-tiedosto</label>
-    <input type="file" accept=".gpx" id="gpxFile">
-  </div>
-
-  <!-- Päätoiminnot: valintalaatikot -->
-  <div class="check-group" role="group" aria-label="Äänipalautetoiminnot">
-    <label class="check-row">
-      <input type="checkbox" id="routeSpeech" checked>
-      <span>Reitti-ilmoitukset puheella</span>
-    </label>
-    <label class="check-row">
-      <input type="checkbox" id="showRouteDir">
-      <span>Kerro reitin kulkusuunta</span>
-    </label>
-    <label class="check-row">
-      <input type="checkbox" id="showUserDir">
-      <span>Kerro oma liikkumissuunta</span>
-    </label>
-    <label class="check-row">
-      <input type="checkbox" id="announceturns">
-      <span>Kerro tulevat käännökset</span>
-    </label>
-  </div>
-
-  <!-- Lisäasetukset (tiivistettävä) -->
-  <div>
-    <button class="collapsible-btn" id="navSettingsBtn"
-            aria-expanded="false" aria-controls="navSettingsContent"
-            onclick="toggleCollapsible('navSettingsBtn','navSettingsContent')">
-      <span>Lisäasetukset</span>
-      <span class="arrow" aria-hidden="true">&#9660;</span>
-    </button>
-    <div class="collapsible-content" id="navSettingsContent" role="region"
-         aria-labelledby="navSettingsBtn">
-      <div class="field" style="margin-top:.5rem">
-        <label for="threshold">Sallittu poikkeama (m)</label>
-        <input type="number" id="threshold" value="7" min="5" max="20"
-               aria-describedby="thresholdHint">
-        <span id="thresholdHint" class="hint">5–20 m</span>
-      </div>
-      <div class="field">
-        <label for="navInterval">GPS-päivitysväli (s)</label>
-        <input type="number" id="navInterval" value="3" min="1" max="30">
-      </div>
-      <div class="field">
-        <label for="speechRate">Puheen nopeus (%)</label>
-        <input type="number" id="speechRate" value="110" min="70" max="200"
-               aria-describedby="speechRateHint">
-        <span id="speechRateHint" class="hint">100 = normaali, 110 = oletusarvo</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Reittitila -->
-  <div class="info-box" id="routeStatus" aria-label="Reittitila"
-       role="status" aria-live="off">
-    Lataa GPX-tiedosto aloittaaksesi.
-  </div>
-
-  <!-- Dynaaminen lisätietoruutu (suunta, käännös) -->
-  <div class="stats" id="navDynStats" role="region" aria-label="Reittitiedot">
-    <div class="stat" id="routeDirStat" style="display:none">
-      <span class="stat-label">Reitin suunta</span>
-      <span class="stat-value" id="navRouteDir">–</span>
-    </div>
-    <div class="stat" id="userDirStat" style="display:none">
-      <span class="stat-label">Oma suunta</span>
-      <span class="stat-value" id="navUserDir">–</span>
-    </div>
-    <div class="stat" id="turnStat" style="display:none">
-      <span class="stat-label">Tuleva käännös</span>
-      <span class="stat-value" id="navTurn">–</span>
-    </div>
-    <div class="stat" id="navDistStat">
-      <span class="stat-label">Etäisyys reitiltä</span>
-      <span class="stat-value yellow" id="navDist">–</span>
-    </div>
-  </div>
-
-  <!-- Lisätiedot (tiivistettävä) -->
-  <div>
-    <button class="collapsible-btn" id="navInfoBtn"
-            aria-expanded="false" aria-controls="navInfoContent"
-            onclick="toggleCollapsible('navInfoBtn','navInfoContent')">
-      <span>Lisätiedot</span>
-      <span class="arrow" aria-hidden="true">&#9660;</span>
-    </button>
-    <div class="collapsible-content" id="navInfoContent" role="region"
-         aria-labelledby="navInfoBtn">
-      <div class="stats" style="margin-top:.5rem">
-        <div class="stat">
-          <span class="stat-label">Reittipisteet</span>
-          <span class="stat-value" id="navPts">–</span>
-        </div>
-        <div class="stat">
-          <span class="stat-label">GPS-tarkkuus</span>
-          <span class="stat-value" id="navAcc">–</span>
-        </div>
-        <div class="stat">
-          <span class="stat-label">Suunta reitille</span>
-          <span class="stat-value" id="navBear">–</span>
-        </div>
-        <div class="stat">
-          <span class="stat-label">Etäisyys (m)</span>
-          <span class="stat-value" id="navDistDetail">–</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Status -->
-  <div class="status-banner" data-state="idle" id="navBanner">
-    <span class="dot" aria-hidden="true"></span>
-    <span id="navBannerText">Seuranta ei käynnissä.</span>
-  </div>
-
-  <div class="controls">
-    <button class="btn btn-green" id="navToggle"
-            aria-pressed="false" aria-label="Aloita reittiseuranta">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <polygon points="5,3 19,12 5,21"/>
-      </svg>
-      <span id="navToggleLabel">Aloita seuranta</span>
-    </button>
-  </div>
-
-</section>
-
-<!-- ══════ TALLENNIN ══════ -->
-<section class="panel" id="panel-rec" role="tabpanel" aria-labelledby="tab-rec">
-
-  <div class="field">
-    <label for="recInterval">GPS-päivitysväli (s)</label>
-    <input type="number" id="recInterval" value="5" min="1" max="300"
-           aria-describedby="recIntervalHint">
-    <span id="recIntervalHint" class="hint"> </span>
-  </div>
-
-  <div class="stats" role="region" aria-label="Tallennustilasto">
-    <div class="stat">
-      <span class="stat-label">Pisteitä</span>
-      <span class="stat-value green" id="recPoints">0</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Matka</span>
-      <span class="stat-value" id="recDist">0 m</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Aika</span>
-      <span class="stat-value" id="recTime">00:00</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Korkeus</span>
-      <span class="stat-value" id="recAlt">–</span>
-    </div>
-  </div>
-
-  <div class="info-box" id="recCoords" aria-label="Viimeisin sijainti">
-    Ei sijaintia vielä.
-  </div>
-
-  <div class="status-banner" data-state="idle" id="recBanner">
-    <span class="dot" aria-hidden="true"></span>
-    <span id="recBannerText">Tallennus ei käynnissä.</span>
-  </div>
-
-  <div class="controls">
-    <button class="btn btn-green" id="recStartBtn" aria-label="Aloita reitin tallennus">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <polygon points="5,3 19,12 5,21"/>
-      </svg>
-      Aloita tallennus
-    </button>
-    <button class="btn btn-yellow" id="recPauseBtn" disabled
-            aria-label="Aseta tallennus tauolle" aria-pressed="false">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
-      </svg>
-      <span id="recPauseLabel">Tauko</span>
-    </button>
-    <button class="btn btn-red" id="recStopBtn" disabled
-            aria-label="Lopeta tallennus ja lataa GPX-tiedosto">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <rect x="4" y="4" width="16" height="16"/>
-      </svg>
-      Lopeta ja lataa GPX
-    </button>
-  </div>
-
-</section>
 
 <!-- ══════ KARTTA JA PAIKAT ══════ -->
-<section class="panel" id="panel-map" role="tabpanel" aria-labelledby="tab-map">
-  <h1 class="app-title">Kartta ja paikat</h1>
+<section class="panel" id="panel-map" aria-labelledby="appTitle">
+  <h1 class="app-title" id="appTitle">Kartta ja paikat</h1>
 
   <button class="btn btn-green big-gps" id="mdGpsToggle" aria-pressed="false" aria-label="Aloita GPS-seuranta">
     <span id="mdGpsLabel">Aloita GPS-seuranta</span>
@@ -576,7 +317,7 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
   </div>
 
   <div class="full-view" id="mdNotificationsPanel" style="display:none" role="region" aria-label="Ilmoitukset">
-    <div class="view-inner"><div class="view-header"><button class="btn btn-yellow back-btn" type="button" data-back>Takaisin</button><span class="view-title">Ilmoitukset</span></div><p class="hint">Valinta määrää, mistä kategorioista annetaan automaattinen 15 metrin puheilmoitus. Tiet ja polut sekä GPX vaikuttavat myös reitillä/poissa reitiltä -ilmoituksiin.</p><div class="check-group" role="radiogroup" aria-label="Suuntaohjeiden tapa"><label class="check-row"><input type="radio" name="mdDirectionMode" id="mdDirectionCardinal" value="cardinal" checked><span>Ilmansuunnat</span></label><label class="check-row"><input type="radio" name="mdDirectionMode" id="mdDirectionClock" value="clock"><span>Kellotaulu</span></label></div><div class="check-group compact-checks" role="group" aria-label="Reitti- ja liikkumissuunnan ilmoitukset"><label class="check-row"><input type="checkbox" id="mdUserDirCb"><span>Kerro oma liikkumissuunta</span></label><label class="check-row"><input type="checkbox" id="mdRouteDirCb"><span>Kerro reitin kulkusuunta</span></label><label class="check-row"><input type="checkbox" id="talkBackMode" aria-describedby="talkBackModeHint"><span>Käytän TalkBackia</span></label><span id="talkBackModeHint" class="hint">TalkBack lukee puheilmoitukset sovelluksen oman puheen sijaan.</span></div><div class="check-group" role="group" aria-label="Ilmoitettavat kategoriat"><label class="check-row"><input type="checkbox" id="mdOwnPlacesCb" checked><span>Omat paikat</span></label><label class="check-row"><input type="checkbox" id="mdGpxCb"><span>GPX</span></label><label class="check-row"><input type="checkbox" id="mdRoadsCb" checked><span>Tiet ja polut</span></label><label class="check-row"><input type="checkbox" id="mdWaterCb" checked><span>Vesistöt</span></label><label class="check-row"><input type="checkbox" id="mdOutdoorCb" checked><span>Retkeilykohteet</span></label><label class="check-row"><input type="checkbox" id="mdParkingCb"><span>Pysäköinti</span></label><label class="check-row"><input type="checkbox" id="mdTransitCb" checked><span>Joukkoliikenne</span></label><label class="check-row"><input type="checkbox" id="mdStructuresCb" checked><span>Rakennukset ja rakenteet</span></label><label class="check-row"><input type="checkbox" id="mdLandtypesCb"><span>Maastotyypit</span></label><label class="check-row"><input type="checkbox" id="mdBarriersCb"><span>Esteet ja rajoitukset</span></label><label class="check-row"><input type="checkbox" id="mdElevationsCb"><span>Korkeustagit</span></label></div></div>
+    <div class="view-inner"><div class="view-header"><button class="btn btn-yellow back-btn" type="button" data-back>Takaisin</button><span class="view-title">Ilmoitukset</span></div><p class="hint">Valinta määrää, mistä kategorioista annetaan automaattinen puheilmoitus enintään 15 ja 5 metrin etäisyydellä. Tiet ja polut sekä GPX vaikuttavat myös reitillä/poissa reitiltä -ilmoituksiin.</p><div class="check-group" role="radiogroup" aria-label="Suuntaohjeiden tapa"><label class="check-row"><input type="radio" name="mdDirectionMode" id="mdDirectionCardinal" value="cardinal" checked><span>Ilmansuunnat</span></label><label class="check-row"><input type="radio" name="mdDirectionMode" id="mdDirectionClock" value="clock"><span>Kellotaulu</span></label></div><div class="check-group compact-checks" role="group" aria-label="Reitti- ja liikkumissuunnan ilmoitukset"><label class="check-row"><input type="checkbox" id="mdUserDirCb"><span>Kerro oma liikkumissuunta</span></label><label class="check-row"><input type="checkbox" id="mdRouteDirCb"><span>Kerro reitin kulkusuunta</span></label><label class="check-row"><input type="checkbox" id="talkBackMode" aria-describedby="talkBackModeHint"><span>Käytän TalkBackia</span></label><span id="talkBackModeHint" class="hint">TalkBack lukee puheilmoitukset sovelluksen oman puheen sijaan.</span></div><div class="check-group" role="group" aria-label="Ilmoitettavat kategoriat"><label class="check-row"><input type="checkbox" id="mdOwnPlacesCb" checked><span>Omat paikat</span></label><label class="check-row"><input type="checkbox" id="mdGpxCb"><span>GPX</span></label><label class="check-row"><input type="checkbox" id="mdRoadsCb" checked><span>Tiet ja polut</span></label><label class="check-row"><input type="checkbox" id="mdWaterCb" checked><span>Vesistöt</span></label><label class="check-row"><input type="checkbox" id="mdOutdoorCb" checked><span>Retkeilykohteet</span></label><label class="check-row"><input type="checkbox" id="mdParkingCb"><span>Pysäköinti</span></label><label class="check-row"><input type="checkbox" id="mdTransitCb" checked><span>Joukkoliikenne</span></label><label class="check-row"><input type="checkbox" id="mdStructuresCb" checked><span>Rakennukset ja rakenteet</span></label><label class="check-row"><input type="checkbox" id="mdLandtypesCb"><span>Maastotyypit</span></label><label class="check-row"><input type="checkbox" id="mdBarriersCb"><span>Esteet ja rajoitukset</span></label><label class="check-row"><input type="checkbox" id="mdElevationsCb"><span>Korkeustagit</span></label></div></div>
   </div>
 
   <div class="full-view" id="mdNearestPanel" style="display:none" role="region" aria-label="Lähimmät kohteet"><div class="view-inner"><div class="view-header"><button class="btn btn-yellow back-btn" type="button" data-back>Takaisin</button><span class="view-title" id="mdNearestTitle">Lähimmät</span></div><div id="mdNearestList" class="nearest-list" role="list"><p class="places-empty" id="mdNearestEmpty">Ei kohteita.</p></div><button class="btn btn-blue" id="mdNearestMoreBtn" style="display:none">Näytä lisää</button></div></div>
@@ -608,7 +349,7 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
       <p>Samalla sivulla ovat Vie, Tuo, Tyhjennä data, paikan simulointi ja Karttadatan tiedot.</p>
 
       <h4>Ilmoitukset</h4>
-      <p>Ilmoitukset-sivulla valitaan kategoriat, joista annetaan automaattinen 15 metrin puheilmoitus. Sivun alussa voi valita, annetaanko suuntaohjeet ilmansuuntina vai liikkumissuuntaan suhteutettuna kellotauluna. Paikallaan oltaessa käytetään aina ilmansuuntia. Tiet ja polut sekä GPX käyttävät lisäksi reitillä/poissa reitiltä -ilmoitustapaa.</p>
+      <p>Ilmoitukset-sivulla valitaan kategoriat, joista annetaan automaattinen puheilmoitus enintään 15 ja 5 metrin etäisyydellä. Sivun alussa voi valita, annetaanko suuntaohjeet ilmansuuntina vai liikkumissuuntaan suhteutettuna kellotauluna. Paikallaan oltaessa käytetään aina ilmansuuntia. Tiet ja polut sekä GPX käyttävät lisäksi reitillä/poissa reitiltä -ilmoitustapaa.</p>
 
       <h4>Omat paikat ja GPX</h4>
       <p>Tallenna sijainti lisää oman paikan. Omat paikat -sivulla paikkoja voi muokata ja poistaa. GPX-sivulla voi tuoda, viedä ja tallentaa reittejä. Reitin tallennuksessa GPS-päivitysväli on kiinteä 5 sekuntia.</p>
@@ -628,13 +369,6 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 </div>
 
 <script>
-/* === TABS === */
-function switchTab(id) {
-  document.querySelectorAll('.tab-btn').forEach(b =>
-    b.setAttribute('aria-selected', b.id === 'tab-' + id ? 'true' : 'false'));
-  document.querySelectorAll('.panel').forEach(p =>
-    p.classList.toggle('active', p.id === 'panel-' + id));
-}
 
 /* === COLLAPSIBLE === */
 function toggleCollapsible(btnId, contentId) {
@@ -698,10 +432,7 @@ function formatTime(ms) {
   return (h>0?h+':':'') + String(m%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
 }
 function formatDist(m) { return m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m'; }
-function getSpeechRate() {
-  const inp = document.getElementById('speechRate');
-  return Math.max(0.7,Math.min(2.0,Number(inp ? inp.value : 110)/100));
-}
+function getSpeechRate() { return 1.1; }
 
 /* === AUDIO: iOS + Android -yhteensopiva alustus === */
 let audioCtx = null;
@@ -853,18 +584,17 @@ function releaseWakeLock() { if(wakeLock){wakeLock.release();wakeLock=null;} }
 
 /* Shared wake lock logic: release only if neither recorder nor places GPS running */
 function maybeReleaseLock() {
-  if(!recIntervalId && !mdState.running) releaseWakeLock();
+  if(!mdState.gpxRecording && !mdState.running) releaseWakeLock();
 }
 
 document.addEventListener('visibilitychange',async()=>{
-  if(document.visibilityState==='visible'&&(navState.running||recIntervalId!==null||mdState.running)&&!wakeLock)
+  if(document.visibilityState==='visible'&&(mdState.gpxRecording||mdState.running)&&!wakeLock)
     await acquireWakeLock();
 });
 
 /* =====================================================
    YHTENÄINEN PUHEMOOTTORI
-   Kaikki sovelluksen puheilmoitukset (Seuranta, Kartta ja paikat,
-   Tallennin) kulkevat tästä yhdestä jonosta, jotta ne eivät
+   Kaikki sovelluksen puheilmoitukset kulkevat tästä yhdestä jonosta, jotta ne eivät
    Androidilla kilpaile keskenään samasta puhekanavasta.
    ===================================================== */
 const SPEECH_STALE_MS = 9000; // jos ilmoitus on odottanut jonossa tätä kauemmin, se voi olla vanhentunut
@@ -1011,49 +741,6 @@ function queueSpeech(text, opts) {
   processSpeechEngine();
 }
 
-/* === Generic speak helper (used by Paikat and Tallennin direction) === */
-function speakAt110(text) {
-  queueSpeech(text, { rate: 1.1, dropIfStale: true });
-}
-
-/* =====================================================
-   SEURANTA
-   ===================================================== */
-const navState = {
-  running:false, watchId:null,
-  lastUpdate:0, lastOnRoute:null,
-  lastRouteSoundTime:0, lastOffRouteSoundTime:0,
-  lastTurnMsg:'', lastAnnouncedTurnIdx:-1,
-  lastForward:null,
-  lastRouteAxis:'', lastUserDir:'',
-  routePoints:[]
-};
-
-const gpxFileInput    = document.getElementById('gpxFile');
-const thresholdInput  = document.getElementById('threshold');
-const navIntervalInp  = document.getElementById('navInterval');
-const speechRateInp   = document.getElementById('speechRate');
-const routeSpeechCb    = document.getElementById('routeSpeech');
-const showRouteDirCb  = document.getElementById('showRouteDir');
-const showUserDirCb   = document.getElementById('showUserDir');
-const announceTurnsCb = document.getElementById('announceturns');
-const routeStatusEl   = document.getElementById('routeStatus');
-const navDistEl       = document.getElementById('navDist');
-const navDistDetailEl = document.getElementById('navDistDetail');
-const navPtsEl        = document.getElementById('navPts');
-const navAccEl        = document.getElementById('navAcc');
-const navBearEl       = document.getElementById('navBear');
-const navRouteDirEl   = document.getElementById('navRouteDir');
-const navUserDirEl    = document.getElementById('navUserDir');
-const navTurnEl       = document.getElementById('navTurn');
-const routeDirStat    = document.getElementById('routeDirStat');
-const userDirStat     = document.getElementById('userDirStat');
-const turnStat        = document.getElementById('turnStat');
-const navBannerEl     = document.getElementById('navBanner');
-const navBannerTxt    = document.getElementById('navBannerText');
-const navToggleBtn    = document.getElementById('navToggle');
-const navToggleLbl    = document.getElementById('navToggleLabel');
-
 const talkBackModeCb = document.getElementById('talkBackMode');
 if (talkBackModeCb) {
   talkBackModeCb.checked = getTalkBackMode();
@@ -1061,71 +748,6 @@ if (talkBackModeCb) {
     setTalkBackMode(talkBackModeCb.checked);
     clearSpeechQueue();
   });
-}
-
-showRouteDirCb.addEventListener('change',()=>{ routeDirStat.style.display=showRouteDirCb.checked?'':'none'; });
-showUserDirCb.addEventListener('change',()=>{ userDirStat.style.display=showUserDirCb.checked?'':'none'; });
-announceTurnsCb.addEventListener('change',()=>{
-  turnStat.style.display=announceTurnsCb.checked?'':'none';
-  if(!announceTurnsCb.checked) navTurnEl.textContent='–';
-});
-
-gpxFileInput.addEventListener('change',async e=>{
-  const file=e.target.files[0]; if(!file) return;
-  try {
-    const xml=new DOMParser().parseFromString(await file.text(),'application/xml');
-    if(xml.querySelector('parsererror')) throw new Error('Tiedosto on viallinen.');
-    let pts=[...xml.getElementsByTagName('trkpt')];
-    if(!pts.length) pts=[...xml.getElementsByTagName('wpt')];
-    navState.routePoints=pts.map(p=>({
-      lat:parseFloat(p.getAttribute('lat')),
-      lon:parseFloat(p.getAttribute('lon'))
-    })).filter(p=>!isNaN(p.lat)&&!isNaN(p.lon));
-    if(!navState.routePoints.length) throw new Error('Ei kelvollisia pisteit\u00e4.');
-    navPtsEl.textContent=navState.routePoints.length;
-    navSetBanner('GPX ladattu \u2013 '+navState.routePoints.length+' pistett\u00e4.','idle');
-    navSpeak('GPX ladattu. '+navState.routePoints.length+' pistett\u00e4.',true);
-  } catch(err) {
-    navSetBanner('Virhe: '+err.message,'error');
-    announce('Virhe: '+err.message);
-  }
-});
-
-function navSetBanner(msg,state) {
-  navBannerTxt.textContent=msg; navBannerEl.dataset.state=state||'idle';
-}
-function navSetRouteBox(msg,state) {
-  routeStatusEl.textContent=msg; routeStatusEl.dataset.state=state||'';
-}
-
-function navSpeak(text, force, delay) {
-  // "force" katkaisee käynnissä olevan puheen (esim. seurannan käynnistys/pysäytys);
-  // muuten viesti hylätään hiljaa jos se ehtii vanhentua jonossa (esim. poissa
-  // reitiltä -ilmoitus, joka ei enää pidä paikkaansa parin sekunnin viiveellä).
-  queueSpeech(text, { force: !!force, delay: delay || 0, dropIfStale: !force });
-}
-
-function maybeRouteAudio(isOnRoute, distanceText, directionText) {
-  const now = Date.now();
-  const stateChanged = navState.lastOnRoute !== isOnRoute;
-  const intervalMs = 20000;
-
-  if (isOnRoute) {
-    if (stateChanged || now - navState.lastRouteSoundTime >= intervalMs) {
-      playKnock();
-      navState.lastRouteSoundTime = now;
-    }
-  } else {
-    if (stateChanged || now - navState.lastOffRouteSoundTime >= intervalMs) {
-      playOffRouteChime();
-      navState.lastOffRouteSoundTime = now;
-      if (routeSpeechCb.checked) {
-        navSpeak(distanceText + ' ' + directionText + '.', false, 450);
-      }
-    }
-  }
-
-  navState.lastOnRoute = isOnRoute;
 }
 
 function angleDiff(from,to) {
@@ -1145,350 +767,6 @@ function axisToText(bearing) {
     'luode-kaakko',
     'pohjois-luode - etelä-kaakko'
   ][idx];
-}
-
-function pointAtDistanceFromIndex(startIdx, direction, targetMeters) {
-  const pts = navState.routePoints;
-  let dist = 0;
-  let i = startIdx;
-
-  while (i + direction >= 0 && i + direction < pts.length) {
-    const next = i + direction;
-    const seg = haversine(pts[i].lat, pts[i].lon, pts[next].lat, pts[next].lon);
-
-    if (dist + seg >= targetMeters && seg > 0) {
-      const ratio = (targetMeters - dist) / seg;
-      return {
-        lat: pts[i].lat + (pts[next].lat - pts[i].lat) * ratio,
-        lon: pts[i].lon + (pts[next].lon - pts[i].lon) * ratio
-      };
-    }
-
-    dist += seg;
-    i = next;
-  }
-
-  return pts[i];
-}
-
-function routeAxisAround(closestIdx) {
-  if (navState.routePoints.length < 2) return null;
-  const before = pointAtDistanceFromIndex(closestIdx, -1, 20);
-  const after  = pointAtDistanceFromIndex(closestIdx, 1, 20);
-  if (!before || !after || (before.lat === after.lat && before.lon === after.lon)) return null;
-  return axisToText(bearingDeg(before.lat, before.lon, after.lat, after.lon));
-}
-
-function isForwardDirection(heading,closestIdx) {
-  if(heading==null||isNaN(heading)) return true;
-  const pts=navState.routePoints;
-  const ni=Math.min(closestIdx+1,pts.length-1);
-  if(ni===closestIdx) return true;
-  const rb=bearingDeg(pts[closestIdx].lat,pts[closestIdx].lon,pts[ni].lat,pts[ni].lon);
-  return Math.abs(angleDiff(heading,rb))<90;
-}
-
-function detectTurn(closestIdx,forward) {
-  const pts=navState.routePoints;
-  if(forward) {
-    if(closestIdx>=pts.length-2) return null;
-    let cumDist=0;
-    for(let i=closestIdx;i<pts.length-1;i++) {
-      cumDist+=haversine(pts[i].lat,pts[i].lon,pts[i+1].lat,pts[i+1].lon);
-      if(cumDist>=15) break;
-      if(i+1>=pts.length-1) break;
-      const fromB=bearingDeg(pts[i].lat,pts[i].lon,pts[i+1].lat,pts[i+1].lon);
-      const toB=bearingDeg(pts[i+1].lat,pts[i+1].lon,pts[i+2].lat,pts[i+2].lon);
-      const diff=angleDiff(fromB,toB), abs=Math.abs(diff);
-      if(abs<20) continue;
-      const side=diff>0?'oikealle':'vasemmalle';
-      return {msg:(abs<=60?'K\u00e4\u00e4ntyy ':'K\u00e4\u00e4ntyy jyrkk\u00e4sti ')+side, turnIdx:i+1};
-    }
-  } else {
-    if(closestIdx<=1) return null;
-    let cumDist=0;
-    for(let i=closestIdx;i>0;i--) {
-      cumDist+=haversine(pts[i].lat,pts[i].lon,pts[i-1].lat,pts[i-1].lon);
-      if(cumDist>=15) break;
-      if(i-1<=0) break;
-      const fromB=bearingDeg(pts[i].lat,pts[i].lon,pts[i-1].lat,pts[i-1].lon);
-      const toB=bearingDeg(pts[i-1].lat,pts[i-1].lon,pts[i-2].lat,pts[i-2].lon);
-      const diff=angleDiff(fromB,toB), abs=Math.abs(diff);
-      if(abs<20) continue;
-      const side=diff>0?'vasemmalle':'oikealle';
-      return {msg:(abs<=60?'K\u00e4\u00e4ntyy ':'K\u00e4\u00e4ntyy jyrkk\u00e4sti ')+side, turnIdx:i-1};
-    }
-  }
-  return null;
-}
-
-function handleNavPosition(pos) {
-  const now=Date.now();
-  if(now-navState.lastUpdate<Math.max(1,Number(navIntervalInp.value))*1000) return;
-  navState.lastUpdate=now;
-  const {latitude:lat,longitude:lon,accuracy,heading}=pos.coords;
-  const threshold=Number(thresholdInput.value);
-  navAccEl.textContent=accuracy!=null?'\u00b1'+Math.round(accuracy)+' m':'–';
-
-  let minDist=Infinity,closestIdx=0;
-  for(let i=0;i<navState.routePoints.length;i++){
-    const d=haversine(lat,lon,navState.routePoints[i].lat,navState.routePoints[i].lon);
-    if(d<minDist){minDist=d;closestIdx=i;}
-  }
-  const closest=navState.routePoints[closestIdx];
-  const onRoute=minDist<=threshold;
-  const distStr=Math.round(minDist)+' m';
-
-  navDistEl.textContent=distStr;
-  navDistDetailEl.textContent=distStr;
-  navDistEl.className='stat-value '+(onRoute?'green':'yellow');
-
-  if(showRouteDirCb.checked){
-    const routeAxis = routeAxisAround(closestIdx);
-    navRouteDirEl.textContent = routeAxis || '–';
-    if(routeAxis && routeAxis !== navState.lastRouteAxis){
-      navSpeak('Reitin suunta '+routeAxis);
-      navState.lastRouteAxis = routeAxis;
-    }
-  }
-
-  if(showUserDirCb.checked){
-    const userDir=(heading!=null&&!isNaN(heading))?movementDegToText16(heading):null;
-    navUserDirEl.textContent=userDir||'–';
-    if(userDir&&userDir!==navState.lastUserDir){
-      navSpeak('Kuljet '+userDir);
-      navState.lastUserDir=userDir;
-    }
-  }
-
-  if(announceTurnsCb.checked){
-    if(heading==null||isNaN(heading)){
-      navTurnEl.textContent='–';
-    } else {
-      const forward=isForwardDirection(heading,closestIdx);
-      if(navState.lastForward!==null && navState.lastForward!==forward){
-        navState.lastAnnouncedTurnIdx=-1;
-        navState.lastTurnMsg='';
-      }
-      navState.lastForward=forward;
-
-      const turn=detectTurn(closestIdx,forward);
-      if(turn){
-        navTurnEl.textContent=turn.msg;
-        if(turn.turnIdx!==navState.lastAnnouncedTurnIdx){
-          navSpeak(turn.msg);
-          navState.lastAnnouncedTurnIdx=turn.turnIdx;
-        }
-        navState.lastTurnMsg=turn.msg;
-      } else {
-        navTurnEl.textContent='–';
-        navState.lastTurnMsg='';
-      }
-    }
-  }
-
-  const dir=degToText(bearingDeg(lat,lon,closest.lat,closest.lon));
-  if(onRoute){
-    navSetRouteBox('Olet reitill\u00e4. Poikkeama '+distStr+'.','on-route');
-    navBearEl.textContent='–';
-  } else {
-    navSetRouteBox('Poissa reitilt\u00e4. '+distStr+' '+dir+'.','off-route');
-    navBearEl.textContent=dir;
-  }
-
-  maybeRouteAudio(onRoute, distStr, dir);
-
-  if(navState.lastOnRoute!==onRoute){
-    announce(onRoute?'Reitill\u00e4. Poikkeama '+distStr+'.'
-                    :'Poissa reitilt\u00e4. '+distStr+', suunta '+dir+'.');
-  }
-}
-
-navToggleBtn.addEventListener('click',()=>{ if(!navState.running) navStart(); else navStop(); });
-
-async function navStart(){
-  if(!navState.routePoints.length){
-    navSetBanner('Lataa ensin GPX-tiedosto.','error');
-    announce('Lataa ensin GPX-tiedosto.'); return;
-  }
-  if(!navigator.geolocation){navSetBanner('Paikannusta ei tueta.','error');return;}
-  navState.lastUpdate=0;
-  navState.lastOnRoute=null;
-  navState.lastRouteSoundTime=0;
-  navState.lastOffRouteSoundTime=0;
-  navState.lastTurnMsg='';
-  navState.lastAnnouncedTurnIdx=-1;
-  navState.lastForward=null;
-  navState.lastRouteAxis='';
-  navState.lastUserDir='';
-  clearSpeechQueue();
-  navState.running=true;
-  warmUpAudio();
-  navState.watchId=navigator.geolocation.watchPosition(
-    handleNavPosition,
-    err=>{navSetBanner('GPS-virhe: '+err.message,'error');announce('GPS-virhe.');},
-    {enableHighAccuracy:true,maximumAge:0}
-  );
-  await acquireWakeLock();
-  navToggleLbl.textContent='Lopeta seuranta';
-  navToggleBtn.className='btn btn-red';
-  navToggleBtn.setAttribute('aria-pressed','true');
-  navToggleBtn.setAttribute('aria-label','Lopeta reittiseuranta');
-  navSetBanner('Seuranta k\u00e4ynniss\u00e4.','running');
-  navSpeak('Seuranta k\u00e4ynnistetty.',true);
-}
-
-function navStop(){
-  navigator.geolocation.clearWatch(navState.watchId);
-  navState.running=false; maybeReleaseLock();
-  clearSpeechQueue();
-  navToggleLbl.textContent='Aloita seuranta';
-  navToggleBtn.className='btn btn-green';
-  navToggleBtn.setAttribute('aria-pressed','false');
-  navToggleBtn.setAttribute('aria-label','Aloita reittiseuranta');
-  navSetBanner('Seuranta pys\u00e4ytetty.','idle');
-  navSpeak('Seuranta pys\u00e4ytetty.',true);
-}
-
-/* =====================================================
-   TALLENNIN
-   ===================================================== */
-let recIntervalId=null,recTrackPoints=[],recIsPaused=false;
-let recStartTime=null,recElapsedMs=0,recTimerHandle=null;
-let recTotalDist=0,recLastCoord=null;
-let recDirIntervalId=null; // 30s liikkumissuunta-intervalli
-
-const recIntervalInp=document.getElementById('recInterval');
-const recPointsEl=document.getElementById('recPoints');
-const recDistEl=document.getElementById('recDist');
-const recTimeEl=document.getElementById('recTime');
-const recAltEl=document.getElementById('recAlt');
-const recCoordsEl=document.getElementById('recCoords');
-const recBannerEl=document.getElementById('recBanner');
-const recBannerTxt=document.getElementById('recBannerText');
-const recStartBtn=document.getElementById('recStartBtn');
-const recPauseBtn=document.getElementById('recPauseBtn');
-const recStopBtn=document.getElementById('recStopBtn');
-const recPauseLbl=document.getElementById('recPauseLabel');
-
-let recLastHeading=null; // päivittyy GPS-päivityksissä
-
-function recSetStatus(msg,state){
-  recBannerTxt.textContent=msg; recBannerEl.dataset.state=state||'idle'; announce(msg);
-}
-function recStartTimer(){
-  recStartTime=Date.now();
-  recTimerHandle=setInterval(()=>{recTimeEl.textContent=formatTime(recElapsedMs+(Date.now()-recStartTime));},1000);
-}
-function recPauseTimer(){
-  recElapsedMs+=Date.now()-recStartTime; clearInterval(recTimerHandle); recTimerHandle=null;
-}
-function recFetchPoint(){
-  if(recIsPaused) return;
-  navigator.geolocation.getCurrentPosition(
-    pos=>{
-      const{latitude:lat,longitude:lon,altitude,accuracy,heading}=pos.coords;
-      const time=new Date().toISOString();
-      recTrackPoints.push({lat,lon,altitude,time});
-      recPointsEl.textContent=recTrackPoints.length;
-      if(recLastCoord) recTotalDist+=haversine(recLastCoord.lat,recLastCoord.lon,lat,lon);
-      recLastCoord={lat,lon};
-      recDistEl.textContent=formatDist(recTotalDist);
-      recAltEl.textContent=altitude!=null?Math.round(altitude)+' m':'–';
-      recCoordsEl.textContent='Lat: '+lat.toFixed(6)+'  Lon: '+lon.toFixed(6)
-        +(accuracy?' \u00b1'+Math.round(accuracy)+' m':'');
-      if(heading!=null&&!isNaN(heading)) recLastHeading=heading;
-    },
-    err=>recSetStatus('Paikannusvirhe: '+err.message,'error'),
-    {enableHighAccuracy:true,maximumAge:0,timeout:15000}
-  );
-}
-
-function recSpeakDirection(){
-  if(recIsPaused) return;
-  if(recLastHeading!=null){
-    speakAt110('Kuljet '+movementDegToText16(recLastHeading));
-  }
-}
-
-recStartBtn.addEventListener('click',async()=>{
-  if(!navigator.geolocation){recSetStatus('Paikannusta ei tueta.','error');return;}
-  recTrackPoints=[];recTotalDist=0;recLastCoord=null;recLastHeading=null;
-  recElapsedMs=0;recIsPaused=false;
-  recPointsEl.textContent='0';recDistEl.textContent='0 m';
-  recTimeEl.textContent='00:00';recAltEl.textContent='–';
-  recCoordsEl.textContent='Haetaan sijaintia\u2026';
-  await acquireWakeLock();
-  recFetchPoint();
-  recIntervalId=setInterval(recFetchPoint,Math.max(1,Number(recIntervalInp.value))*1000);
-  // Liikkumissuunta-ilmoitus 30 sekunnin välein
-  recDirIntervalId=setInterval(recSpeakDirection, 30000);
-  recStartTimer();
-  recStartBtn.disabled=true;recPauseBtn.disabled=false;
-  recStopBtn.disabled=false;recIntervalInp.disabled=true;
-  recSetStatus('Tallennus k\u00e4ynniss\u00e4.','running');
-});
-
-recPauseBtn.addEventListener('click',()=>{
-  recIsPaused=!recIsPaused;
-  if(recIsPaused){
-    recPauseTimer();
-    recPauseLbl.textContent='Jatka';
-    recPauseBtn.setAttribute('aria-pressed','true');
-    recPauseBtn.setAttribute('aria-label','Jatka tallennusta');
-    recSetStatus('Tallennus tauolla.','paused');
-  } else {
-    recStartTimer();
-    recPauseLbl.textContent='Tauko';
-    recPauseBtn.setAttribute('aria-pressed','false');
-    recPauseBtn.setAttribute('aria-label','Aseta tallennus tauolle');
-    recSetStatus('Tallennus jatkuu.','running');
-  }
-});
-
-recStopBtn.addEventListener('click',()=>{
-  clearInterval(recIntervalId);recIntervalId=null;
-  clearInterval(recTimerHandle);recTimerHandle=null;
-  clearInterval(recDirIntervalId);recDirIntervalId=null;
-  if(!recIsPaused) recElapsedMs+=Date.now()-recStartTime;
-  maybeReleaseLock();
-  recStartBtn.disabled=false;recPauseBtn.disabled=true;
-  recStopBtn.disabled=true;recIntervalInp.disabled=false;
-  recIsPaused=false;recPauseLbl.textContent='Tauko';
-  recPauseBtn.setAttribute('aria-pressed','false');
-  recPauseBtn.setAttribute('aria-label','Aseta tallennus tauolle');
-  if(!recTrackPoints.length){recSetStatus('Ei tallennettuja pisteit\u00e4.','idle');return;}
-  try{
-    downloadGPX(buildGPX(recTrackPoints));
-    recSetStatus('Valmis \u2013 '+recTrackPoints.length+' pistett\u00e4, '
-      +formatDist(recTotalDist)+', '+formatTime(recElapsedMs),'idle');
-  } catch(e){recSetStatus('GPX-luonti ep\u00e4onnistui: '+e.message,'error');}
-});
-
-function buildGPX(points){
-  const now=new Date().toISOString();
-  let g='<?xml version="1.0" encoding="UTF-8"?>\n'
-    +'<gpx version="1.1" creator="GPX-sovellus"\n'
-    +'     xmlns="http://www.topografix.com/GPX/1/1"\n'
-    +'     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n'
-    +'     xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">\n'
-    +'  <metadata><name>Tallennettu reitti</name><time>'+now+'</time></metadata>\n'
-    +'  <trk><name>Reitti '+now.slice(0,10)+'</name><trkseg>\n';
-  for(const p of points){
-    g+='    <trkpt lat="'+p.lat.toFixed(7)+'" lon="'+p.lon.toFixed(7)+'">\n';
-    if(p.altitude!=null) g+='      <ele>'+p.altitude.toFixed(1)+'</ele>\n';
-    g+='      <time>'+p.time+'</time>\n    </trkpt>\n';
-  }
-  g+='  </trkseg></trk>\n</gpx>';
-  return g;
-}
-
-function downloadGPX(content){
-  const url=URL.createObjectURL(new Blob([content],{type:'application/gpx+xml'}));
-  const a=Object.assign(document.createElement('a'),
-    {href:url,download:'reitti_'+new Date().toISOString().slice(0,19).replace(/:/g,'-')+'.gpx'});
-  document.body.appendChild(a);a.click();document.body.removeChild(a);
-  setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 
 /* =====================================================
@@ -1623,8 +901,7 @@ function mdSetWaterBox(msg, state) {
   mdWaterStatus.dataset.state = state || '';
 }
 
-// Kartta ja paikat -tilan puheilmoitukset kulkevat samasta yhtenäisestä
-// puhemoottorista kuin Seuranta, jotta ne eivät kilpaile keskenään.
+// Kartta ja paikat -tilan puheilmoitukset kulkevat yhteisestä puhejonosta.
 function mdSpeak(text, delay) {
   queueSpeech(text, { delay: delay || 0, rate: 1.1, dropIfStale: true });
 }
@@ -1833,7 +1110,7 @@ function mdClearData() {
   mdState.lastNearestRoad = null;
   mdState.crossingInside = {};
   mdState.ownPlaceInside = {};
-  mdState.categoryInside = {};
+  mdState.categoryInside = {}; mdState.nearbyStages = new Map();
   try { localStorage.removeItem(MD_STORAGE_KEY); } catch(e) {}
   mdUpdateCounts();
   mdRoadDist.textContent = '–';
@@ -2303,8 +1580,8 @@ function mdCrossingDirectionText(heading, otherCoords, otherSegIdx, inter) {
 
 function mdRoadCrossingMessage(road, directionText) {
   const name = road && road.name ? String(road.name).trim() : '';
-  if (name) return 'Risteys, ' + name + (directionText ? ' ' + directionText : '');
-  return 'Risteys' + (directionText ? ', ' + directionText : '');
+  if (name) return name + (directionText ? ' ' + directionText : '');
+  return (road.typeText || 'tie') + (directionText ? ' ' + directionText : '');
 }
 
 function mdMaybeCrossingAnnouncement(lat, lon, nearestRoad) {
@@ -2536,23 +1813,6 @@ function mdSaveOwnPlaceFromForm() {
   mdRenderOwnPlaces();
 }
 
-function mdMaybeOwnPlaceAnnouncements(lat, lon) {
-  const activeNow = {};
-  for (const p of mdState.ownPlaces) {
-    const d = haversine(lat, lon, p.lat, p.lon);
-    if (d <= 15) {
-      activeNow[p.id] = true;
-      if (!mdState.ownPlaceInside[p.id]) {
-        const dir = mdDirectionFromTo(lat, lon, p.lat, p.lon);
-        mdSpeak(p.name + ' 15 metriä ' + dir);
-        mdState.ownPlaceInside[p.id] = true;
-      }
-    }
-  }
-  for (const key of Object.keys(mdState.ownPlaceInside)) {
-    if (!activeNow[key]) delete mdState.ownPlaceInside[key];
-  }
-}
 
 function mdHandleOwnPlaceDisplay(lat, lon) {
   if (!mdState.ownPlaces.length) {
@@ -2624,25 +1884,6 @@ function mdHandleRoads(lat, lon) {
   if (onRoad) mdMaybeCrossingAnnouncement(lat, lon, nearest);
 }
 
-function mdMaybeWaterProximityAnnouncement(lat, lon) {
-  // Ilmoittaa lähestyvästä vesistöstä 15 m päässä (kuten risteys/oma paikka)
-  if (!mdWaterCb.checked) return;
-  const nearest = mdNearestFeature(mdState.waters, lat, lon);
-  if (!nearest) return;
-  const d = nearest.distance;
-  if (d > 15) {
-    // Poistu alueelta — nollaa tunniste
-    delete mdState.waterProximityInside;
-    return;
-  }
-  const featureId = nearest.feature.id;
-  if (mdState.waterProximityInside === featureId) return; // jo ilmoitettu
-  const featureName = mdFeatureName(nearest.feature);
-  const dir = mdDirectionFromTo(lat, lon, nearest.closestLat, nearest.closestLon);
-  const distText = Math.round(d) + ' m';
-  mdSpeak(featureName + ' ' + distText + ' ' + dir);
-  mdState.waterProximityInside = featureId;
-}
 
 function mdHandleWaters(lat, lon) {
   if (!mdWaterCb.checked) {
@@ -2665,41 +1906,50 @@ function mdHandleWaters(lat, lon) {
   // Tästä funktiosta poistettu jatkuva aikaväli-ilmoitus — vesistö puhutaan vain risteytyessä.
 }
 
-function mdMaybeCategoryProximityAnnouncements(lat, lon) {
-  const groups = [
-    ['outdoor', mdOutdoorCb],
-    ['structures', mdStructuresCb],
-    ['landtypes', mdLandtypesCb],
-    ['barriers', mdBarriersCb],
-    ['elevations', mdElevationsCb]
-  ];
-  const activeNow = {};
-  for (const [key, cb] of groups) {
-    if (cb && !cb.checked) continue;
-    const cfg = mdGroupConfig(key);
-    if (!cfg || !Array.isArray(cfg.list)) continue;
-    const nearest = mdNearestFeature(cfg.list, lat, lon);
-    if (!nearest || nearest.distance > 15) continue;
-    const featureId = String(nearest.feature.id || mdFeatureName(nearest.feature));
-    const stateKey = key + ':' + featureId;
-    activeNow[stateKey] = true;
-    if (mdState.categoryInside[stateKey]) continue;
-    const featureName = mdFeatureName(nearest.feature);
-    const dir = mdDirectionFromTo(lat, lon, nearest.closestLat, nearest.closestLon);
-    const distText = Math.round(nearest.distance) + ' m';
-    mdSpeak(featureName + ' ' + distText + ' ' + dir);
-    mdState.categoryInside[stateKey] = true;
-  }
-  for (const key of Object.keys(mdState.categoryInside)) {
-    if (!activeNow[key]) delete mdState.categoryInside[key];
-  }
-}
 
 function mdHandleUserDirection() {
   if (!mdUserDirCb.checked) return;
   const userDir = mdCurrentMovementDirectionText();
   mdUserDirEl.textContent = userDir || '–';
   if (userDir) mdState.lastUserDir = userDir;
+}
+
+// Shared proximity state, independent of which feature is nearest in its category.
+function mdNearbyStage(previous, distance) {
+  if (distance > 20) return {stage:0, speak:false};
+  if (distance <= 5 && previous < 2) return {stage:2, speak:true};
+  if (distance <= 15 && previous < 1) return {stage:1, speak:true};
+  return {stage:previous, speak:false};
+}
+function mdMaybeNearbyAnnouncements(lat, lon) {
+  const stages = mdState.nearbyStages || (mdState.nearbyStages = new Map());
+  const seen = new Set(), messages = [];
+  function consider(key, name, n) {
+    if (!n || !Number.isFinite(n.distance)) return;
+    seen.add(key);
+    const result = mdNearbyStage(stages.get(key) || 0, n.distance);
+    if (result.stage) stages.set(key, result.stage); else stages.delete(key);
+    if (result.speak) {
+      const dir = n.distance < 0.5 ? '' : ' ' + mdDirectionFromTo(lat, lon, n.closestLat, n.closestLon);
+      messages.push({distance:n.distance, text:name + ' ' + Math.round(n.distance) + ' metriä' + dir});
+    }
+  }
+  const groups = [['ownPlaces','mdOwnPlacesCb'], ['waters','mdWaterCb'],
+    ['outdoor','mdOutdoorCb'], ['parking','mdParkingCb'], ['transit','mdTransitCb'],
+    ['structures','mdStructuresCb'], ['landtypes','mdLandtypesCb'], ['barriers','mdBarriersCb'],
+    ['elevations','mdElevationsCb']];
+  for (const [group, id] of groups) {
+    const cb = document.getElementById(id);
+    if (!cb || !cb.checked) continue;
+    for (const f of mdState[group] || []) {
+      const own = group === 'ownPlaces';
+      const key = group + ':' + (own ? f.id : mdFeatureKey(f));
+      const n = own ? {distance:haversine(lat,lon,f.lat,f.lon), closestLat:f.lat,closestLon:f.lon} : mdNearestFeature([f],lat,lon);
+      consider(key, own ? f.name : mdFeatureName(f), n);
+    }
+  }
+  for (const key of stages.keys()) if (!seen.has(key)) stages.delete(key);
+  if (messages.length) mdSpeak(messages.sort((a,b)=>a.distance-b.distance).map(m=>m.text).join('. ') + '.');
 }
 
 function mdHandlePosition(pos) {
@@ -2716,10 +1966,9 @@ function mdHandlePosition(pos) {
   mdHandleRoads(lat, lon);
   mdHandleGpx(lat, lon);
   mdHandleWaters(lat, lon);
-  mdMaybeWaterProximityAnnouncement(lat, lon);
-  mdMaybeCategoryProximityAnnouncements(lat, lon);
+  mdMaybeNearbyAnnouncements(lat, lon);
   mdHandleUserDirection();
-  mdMaybeOwnPlaceAnnouncements(lat, lon);
+
   mdHandleOwnPlaceDisplay(lat, lon);
   mdRenderOwnPlaces();
   if (mdNearestPanel.style.display !== 'none' && mdState.nearestGroupKey) mdRenderNearestGroup();
@@ -2932,7 +2181,7 @@ mdImportDataFromObject = function(data) {
   announce('Data tuotu.');
 };
 mdClearData = function() {
-  mdState.roads=[]; mdState.waters=[]; mdState.outdoor=[]; mdState.parking=[]; mdState.structures=[]; mdState.landtypes=[]; mdState.barriers=[]; mdState.elevations=[]; mdState.ownPlaces=[]; mdState.gpxRoutes=[]; mdState.nextOwnPlaceId=1; mdState.nextGpxId=1; mdState.loadedAt=null; mdState.center=null; mdState.centers=[]; mdState.lastNearestRoad=null; mdState.crossingInside={}; mdState.lastCrossingRoadName=''; mdState.ownPlaceInside={}; mdState.categoryInside={};
+  mdState.roads=[]; mdState.waters=[]; mdState.outdoor=[]; mdState.parking=[]; mdState.structures=[]; mdState.landtypes=[]; mdState.barriers=[]; mdState.elevations=[]; mdState.ownPlaces=[]; mdState.gpxRoutes=[]; mdState.nextOwnPlaceId=1; mdState.nextGpxId=1; mdState.loadedAt=null; mdState.center=null; mdState.centers=[]; mdState.lastNearestRoad=null; mdState.crossingInside={}; mdState.lastCrossingRoadName=''; mdState.ownPlaceInside={}; mdState.categoryInside = {}; mdState.nearbyStages = new Map();
   try { localStorage.removeItem(MD_STORAGE_KEY); } catch(e) {}
   mdUpdateCounts(); mdRenderOwnPlaces(); mdRenderGpxList(); mdRoadDist.textContent='–'; mdWaterDist.textContent='–'; const gd=document.getElementById('mdGpxDist'); if(gd) gd.textContent='–'; mdSetRoadBox('Data tyhjennetty.',''); mdSetWaterBox('Data tyhjennetty.',''); const gs=document.getElementById('mdGpxStatus'); if(gs) gs.textContent='Data tyhjennetty.'; if(mdOwnPlaceStatus) mdOwnPlaceStatus.textContent='Ei omia paikkoja tallennettuna.'; if(mdOwnPlaceDist) mdOwnPlaceDist.textContent='–'; mdSetBanner('Data tyhjennetty.','idle'); announce('Data tyhjennetty.');
 };
@@ -3034,7 +2283,7 @@ function mdSimSet(lat, lon, heading) {
     mdSetMovementBearingFromSimulation(heading);
   }
   mdHandleRoads(lat, lon); mdHandleGpx(lat, lon); mdHandleWaters(lat, lon); mdHandleUserDirection();
-  mdMaybeOwnPlaceAnnouncements(lat, lon); mdHandleOwnPlaceDisplay(lat, lon); mdRenderOwnPlaces(); mdRenderGpxList();
+ mdMaybeNearbyAnnouncements(lat, lon); mdHandleOwnPlaceDisplay(lat, lon); mdRenderOwnPlaces(); mdRenderGpxList();
   if (mdNearestPanel.style.display !== 'none') mdRenderNearestGroup();
   mdSetBanner('Simulointi käynnissä.', 'paused');
 }
@@ -3162,7 +2411,7 @@ mdGpsToggle.addEventListener('click', async () => {
     mdState.crossingInside = {};
     mdState.lastCrossingRoadName = '';
     mdState.ownPlaceInside = {};
-    mdState.categoryInside = {};
+    mdState.categoryInside = {}; mdState.nearbyStages = new Map();
     delete mdState.waterProximityInside;
     clearSpeechQueue();
     mdState.watchId = navigator.geolocation.watchPosition(
@@ -3847,16 +3096,6 @@ mdGpsToggle.addEventListener('click', async () => {
     if (!cb || cb.checked) mdMaybeGpxAudio(onRoute, distText, dir, routeAxisForSpeech, userDirForSpeech);
   };
 
-  mdMaybeOwnPlaceAnnouncements = function(lat, lon) {
-    const cb = document.getElementById('mdOwnPlacesCb');
-    if (cb && !cb.checked) return;
-    const activeNow = {};
-    for (const p of mdState.ownPlaces || []) {
-      const d = haversine(lat, lon, p.lat, p.lon);
-      if (d <= 15) { activeNow[p.id] = true; if (!mdState.ownPlaceInside[p.id]) { const dir = mdDirectionFromTo(lat, lon, p.lat, p.lon); mdSpeak(p.name + ' 15 metriä ' + dir); mdState.ownPlaceInside[p.id] = true; } }
-    }
-    for (const key of Object.keys(mdState.ownPlaceInside)) if (!activeNow[key]) delete mdState.ownPlaceInside[key];
-  };
 
   // Seuratut kohteet puhutaan 20 sekunnin välein normaalien ilmoitusten rinnalla.
   const mdHandlePositionBeforeFollow = mdHandlePosition;
@@ -3875,7 +3114,7 @@ mdGpsToggle.addEventListener('click', async () => {
     mdState.nextOwnPlaceId = 1; mdState.nextGpxId = 1;
     mdState.loadedAt = null; mdState.center = null; mdState.centers = [];
     mdState.lastNearestRoad = null; mdState.crossingInside = {}; mdState.lastCrossingRoadName = '';
-    mdState.ownPlaceInside = {}; mdState.categoryInside = {}; mdState.followTargets = []; mdState.lastFollowSpeakTime = 0;
+    mdState.ownPlaceInside = {}; mdState.categoryInside = {}; mdState.nearbyStages = new Map(); mdState.followTargets = []; mdState.lastFollowSpeakTime = 0;
     mdState.lastRouteRelationSpeakTime = 0;
     try { localStorage.removeItem(MD_STORAGE_KEY); } catch(e) {}
     mdUpdateCounts(); mdRenderOwnPlaces(); mdRenderGpxList();
@@ -3911,7 +3150,7 @@ mdRenderOwnPlaces();
    BEFOREUNLOAD
    ===================================================== */
 window.addEventListener('beforeunload',e=>{
-  if((recTrackPoints.length&&!recStopBtn.disabled)||navState.running||mdState.running||mdState.gpxRecording)
+  if(mdState.running||mdState.gpxRecording)
     {e.preventDefault();e.returnValue='';}
 });
 
@@ -4083,7 +3322,7 @@ if('serviceWorker' in navigator){
         const d=haversine(lat,lon,inter.lat,inter.lon); if(d>15) continue;
         const to=bearingDeg(lat,lon,inter.lat,inter.lon); if(Math.abs(angleDiff(heading,to))>100) continue;
         const name=mdFeatureName(cand.feature), direction=cand.kind==='route'?mdCrossingDirectionText(heading,oc,j,inter):'';
-        const msg=cand.kind==='water'?'Risteää vesistön kanssa':('Risteys, '+name+(direction?' '+direction:''));
+        const msg=cand.kind==='water'?'Risteää vesistön kanssa':(name+(direction?' '+direction:''));
         const key=(cand.kind==='water'?'water:':'route:')+normalizedName(cand.feature)+':'+Math.round(inter.lat*100000)+':'+Math.round(inter.lon*100000);
         if(!best||d<best.distance) best={key,msg,distance:d,name:normalizedName(cand.feature)};
       }
@@ -4098,7 +3337,7 @@ if('serviceWorker' in navigator){
 
   // Päivitetään ohjetekstit vastaamaan uutta ilmoitustapaa.
   const hint=document.querySelector('#mdNotificationsPanel .hint');
-  if(hint) hint.textContent='Valinta määrää, mistä kategorioista annetaan automaattinen 15 metrin puheilmoitus. Tiet ja polut vaikuttavat lisäksi 20 sekunnin reitillä/poissa reitiltä -ilmoituksiin. Reittirelaatio ja GPX ilmoitetaan 20 sekunnin välein vain, jos kohde on otettu erikseen seurantaan.';
+  if(hint) hint.textContent='Valinta määrää, mistä kategorioista annetaan automaattinen puheilmoitus enintään 15 ja 5 metrin etäisyydellä. Tiet ja polut vaikuttavat lisäksi 20 sekunnin reitillä/poissa reitiltä -ilmoituksiin. Reittirelaatio ja GPX ilmoitetaan 20 sekunnin välein vain, jos kohde on otettu erikseen seurantaan.';
 
   // Painikkeet varmasti uusimpiin vienti-, tuonti- ja tyhjennystoimintoihin.
   if(mdExportBtn) mdExportBtn.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();mdExportData();},true);
@@ -4565,8 +3804,8 @@ if('serviceWorker' in navigator){
         const inter=mdLineIntersectionMeters(a,b,oc[j],oc[j+1],lat,lon);if(!inter)continue;
         const d=haversine(lat,lon,inter.lat,inter.lon);if(d>15)continue;
         const to=bearingDeg(lat,lon,inter.lat,inter.lon);if(Math.abs(angleDiff(heading,to))>100)continue;
-        const name=mdFeatureName(cand.feature),side=cand.kind==='route'?mdCrossingDirectionText(heading,oc,j,inter):'';
-        let msg=cand.kind==='water'?'Risteää vesistön kanssa':('Risteys, '+name+(side?' '+side:''));
+        const name=[cand.feature.typeText,cand.feature.name].filter(Boolean).join(' '),side=cand.kind==='route'?mdCrossingDirectionText(heading,oc,j,inter):'';
+        let msg=cand.kind==='water'?'Risteää vesistön kanssa':(name+(side?' '+side:''));
         const detailed=document.getElementById('mdCrossingContinuationCb');
         if(cand.kind==='route'&&detailed&&detailed.checked){const cont=continuationText(oc,j,inter);if(cont)msg+=', jatkuu '+cont;}
         const key=(cand.kind==='water'?'water:':'route:')+normalized(cand.feature)+':'+Math.round(inter.lat*100000)+':'+Math.round(inter.lon*100000);
@@ -4792,21 +4031,6 @@ if('serviceWorker' in navigator){
   const transitBtn = document.getElementById('mdShowTransitBtn');
   if (transitBtn) transitBtn.addEventListener('click', () => mdShowNearestGroup('transit'));
 
-  const oldCategoryAnnouncements = mdMaybeCategoryProximityAnnouncements;
-  mdMaybeCategoryProximityAnnouncements = function(lat, lon) {
-    oldCategoryAnnouncements(lat, lon);
-    const cb = document.getElementById('mdTransitCb');
-    if (cb && !cb.checked) return;
-    const nearest = mdNearestFeature(mdState.transit || [], lat, lon);
-    const activeKey = nearest && nearest.distance <= 15 ? 'transit:' + String(nearest.feature.id || mdFeatureName(nearest.feature)) : null;
-    for (const key of Object.keys(mdState.categoryInside || {})) {
-      if (key.startsWith('transit:') && key !== activeKey) delete mdState.categoryInside[key];
-    }
-    if (!activeKey || mdState.categoryInside[activeKey]) return;
-    const dir = mdDirectionFromTo(lat, lon, nearest.closestLat, nearest.closestLon);
-    mdSpeak(mdFeatureName(nearest.feature) + ' ' + Math.round(nearest.distance) + ' m ' + dir);
-    mdState.categoryInside[activeKey] = true;
-  };
 
   mdExportData = function() {
     const data = {version:4, source:'OpenStreetMap / Overpass', exportedAt:new Date().toISOString(),
