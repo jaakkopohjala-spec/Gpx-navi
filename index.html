@@ -218,6 +218,24 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 @media (max-width:360px) { .info-action-row { grid-template-columns:1fr; } .info-action-row .info-action-btn { width:100%; } }
 #mdDataInfoContent .stats { margin-top:.5rem; }
 
+
+/* Tiivis ruudukko: DOM- ja kohdistusjarjestys sailyvat. */
+#panel-map { gap:.45rem; padding:.65rem; padding-bottom:calc(.65rem + var(--safe-b)); }
+.home-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
+.home-actions .btn { min-width:0; min-height:48px; font-size:.85rem; padding:.3rem; line-height:1.2; overflow-wrap:anywhere; }
+.category-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; }
+.category-grid .btn { min-width:0; min-height:44px; font-size:.75rem; padding:.25rem .2rem; line-height:1.2; overflow-wrap:anywhere; }
+#mdLoadPanel .view-inner, #mdNotificationsPanel .view-inner { gap:.45rem; }
+#mdLoadPanel [aria-label="Ladattavat aineistot"], #mdNotificationsPanel .check-group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.3rem; }
+#mdLoadPanel [aria-label="Ladattavat aineistot"] .check-row, #mdNotificationsPanel .check-row { min-width:0; min-height:44px; padding:.35rem .4rem; gap:.4rem; }
+#mdLoadPanel [aria-label="Ladattavat aineistot"] .check-row span, #mdNotificationsPanel .check-row span { font-size:.82rem; overflow-wrap:anywhere; min-width:0; }
+#mdNotificationsPanel .check-group > .hint { grid-column:1 / -1; }
+#mdNotificationsPanel #mdStopFollowTargetsBtn { min-height:44px; font-size:.85rem; }
+#panel-map > .status-banner { padding:.4rem .55rem; font-size:.8rem; }
+#panel-map > .info-action-row { gap:.3rem; grid-template-columns:minmax(0,1fr) auto; }
+#panel-map > .info-action-row .info-box { padding:.4rem .5rem; min-height:44px; }
+#panel-map > .info-action-row .info-action-btn { min-width:0; width:auto; max-width:9rem; padding:.25rem .45rem; overflow-wrap:anywhere; }
+#panel-map > .btn { min-height:44px; font-size:.85rem; }
 </style>
 </head>
 <body>
@@ -233,14 +251,13 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 <section class="panel" id="panel-map" aria-labelledby="appTitle">
   <h1 class="app-title" id="appTitle">Kartta ja paikat</h1>
 
-  <button class="btn btn-green big-gps" id="mdGpsToggle" aria-pressed="false" aria-label="Aloita GPS-seuranta">
+  <div class="home-actions">
+    <button class="btn btn-green big-gps" id="mdGpsToggle" aria-pressed="false" aria-label="Aloita GPS-seuranta">
     <span id="mdGpsLabel">Aloita GPS-seuranta</span>
   </button>
-
-  <div class="home-actions">
     <button class="btn btn-blue" id="mdOpenLoadBtn" aria-expanded="false" aria-controls="mdLoadPanel">Karttatoiminnot</button>
     <button class="btn btn-blue" id="mdSaveLocationBtn" aria-label="Tallenna sijainti">Tallenna sijainti</button>
-    <button class="btn btn-yellow btn-full" id="mdNotificationsBtn" aria-expanded="false" aria-controls="mdNotificationsPanel">Ilmoitukset</button>
+    <button class="btn btn-yellow" id="mdNotificationsBtn" aria-expanded="false" aria-controls="mdNotificationsPanel">Ilmoitukset</button>
   </div>
 
   <div class="category-grid" aria-label="Kategoriat">
