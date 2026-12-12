@@ -342,7 +342,7 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 
   <div class="full-view" id="mdOwnPlacesPanel" style="display:none" role="region" aria-label="Omat paikat"><div class="view-inner"><div class="view-header"><button class="btn btn-yellow back-btn" type="button" data-back>Takaisin</button><span class="view-title">Omat paikat</span></div><div id="mdOwnPlacesList" class="places-list" role="list"><p class="places-empty" id="mdOwnPlacesEmpty">Ei tallennettuja omia paikkoja.</p></div></div></div>
 
-  <div class="full-view" id="mdGpxPanel" style="display:none" role="region" aria-label="GPX"><div class="view-inner"><div class="view-header"><button class="btn btn-yellow back-btn" type="button" data-back>Takaisin</button><span class="view-title">GPX</span></div><input type="file" id="mdGpxImportFile" accept=".gpx,application/gpx+xml" class="sr-only" aria-hidden="true" tabindex="-1"><div class="btn-row"><button class="btn btn-blue" id="mdGpxImportBtn">Tuo GPX</button><button class="btn btn-yellow" id="mdGpxExportBtn">Vie GPX</button></div><button class="btn btn-green" id="mdGpxRecordBtn">Tallenna reitti</button><div id="mdGpxList" class="places-list" role="list"><p class="places-empty" id="mdGpxEmpty">Ei GPX-reittejä.</p></div></div></div>
+  <div class="full-view" id="mdGpxPanel" style="display:none" role="region" aria-label="GPX"><div class="view-inner"><div class="view-header"><button class="btn btn-yellow back-btn" type="button" data-back>Takaisin</button><span class="view-title">GPX</span></div><input type="file" id="mdGpxImportFile" accept=".gpx,application/gpx+xml" class="sr-only" aria-hidden="true" tabindex="-1"><div class="btn-row"><button class="btn btn-blue" id="mdGpxImportBtn">Tuo GPX</button><button class="btn btn-yellow" id="mdGpxExportBtn">Vie GPX</button></div><button class="btn btn-red" id="mdGpxClearBtn">Tyhjennä GPX-reitit</button><button class="btn btn-green" id="mdGpxRecordBtn">Tallenna reitti</button><div id="mdGpxList" class="places-list" role="list"><p class="places-empty" id="mdGpxEmpty">Ei GPX-reittejä.</p></div></div></div>
 
   <div class="save-form" id="mdSavePlaceForm" style="display:none" role="region" aria-label="Tallenna oma paikka"><span class="save-form-title" id="mdSavePlaceTitle">Tallenna oma paikka</span><div class="field"><label for="mdPlaceName">Paikan nimi</label><input type="text" id="mdPlaceName" placeholder="Kirjoita nimi…" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="coord-row"><div class="field"><label for="mdPlaceLat">Pohjoiskoordinaatti</label><input type="text" id="mdPlaceLat" inputmode="decimal" placeholder="61.200000"></div><div class="field"><label for="mdPlaceLon">Itäkoordinaatti</label><input type="text" id="mdPlaceLon" inputmode="decimal" placeholder="24.000000"></div></div><div class="btn-row"><button class="btn btn-green" id="mdPlaceOkBtn">OK</button><button class="btn btn-red" id="mdPlaceCancelBtn">Peruuta</button></div></div>
 </section>
@@ -416,6 +416,7 @@ document.addEventListener('keydown', e => {
 const srEl = document.getElementById('srAnnounce');
 let srTimer = null;
 function announce(msg) {
+  if (getTalkBackMode()) { queueSpeech(msg,{dropIfStale:false}); return; }
   srEl.textContent = '';
   clearTimeout(srTimer);
   srTimer = setTimeout(() => { srEl.textContent = msg; }, 60);
@@ -618,144 +619,70 @@ document.addEventListener('visibilitychange',async()=>{
 const SPEECH_STALE_MS = 9000; // jos ilmoitus on odottanut jonossa tätä kauemmin, se voi olla vanhentunut
 const TALKBACK_MODE_KEY = 'gpxTalkBackMode';
 
-const speechEngine = { queue: [], speaking: false, currentToken: 0, keepAliveTimer: null };
-
-function getTalkBackMode() {
-  try { return localStorage.getItem(TALKBACK_MODE_KEY) === '1'; } catch(e) { return false; }
+const speechEngine = {queue:[], speaking:false, currentToken:0, timer:null, current:null, recent:new Map()};
+function getTalkBackMode(){try{return localStorage.getItem(TALKBACK_MODE_KEY)==='1';}catch(e){return false;}}
+function setTalkBackMode(on){try{localStorage.setItem(TALKBACK_MODE_KEY,on?'1':'0');}catch(e){}}
+function estimateSpeechMs(text,rate){return Math.max(1800,text.length*90/Math.max(.5,rate||1)+1200);}
+function clearSpeechQueue(){
+  ++speechEngine.currentToken; clearTimeout(speechEngine.timer); clearTimeout(srTimer);
+  speechEngine.timer=null;speechEngine.queue=[];speechEngine.speaking=false;speechEngine.current=null;speechEngine.recent.clear();
+  if(window.speechSynthesis){try{speechSynthesis.cancel();}catch(e){}}
 }
-function setTalkBackMode(on) {
-  try { localStorage.setItem(TALKBACK_MODE_KEY, on ? '1' : '0'); } catch(e) {}
-}
-
-// Karkea arvio lausuman kestosta (millisekuntia), koska "onstart" ei
-// laukea luotettavasti kaikilla Android-puhemoottoreilla eikä watchdog
-// silloin voi luottaa siihen.
-function estimateSpeechMs(text, rate) {
-  const chars = (text || '').length;
-  const perCharMs = 90 / Math.max(0.5, rate || 1);
-  return Math.min(20000, Math.max(1500, chars * perCharMs)) + 1800;
-}
-
-// Chrome/Android-bugi: pitkään auki ollut speechSynthesis voi hiljalleen
-// "kuolla" ilman virhettä. Jaksottainen pause()+resume() pitää sen hengissä.
-function startSpeechKeepAlive() {
-  if (speechEngine.keepAliveTimer || !window.speechSynthesis) return;
-  speechEngine.keepAliveTimer = setInterval(() => {
-    try {
-      if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-        window.speechSynthesis.pause();
-        window.speechSynthesis.resume();
-      }
-    } catch(e) {}
-  }, 5000);
-}
-startSpeechKeepAlive();
-
-function clearSpeechQueue() {
-  speechEngine.queue = [];
-  speechEngine.speaking = false;
-  speechEngine.currentToken++;
-  if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch(e) {} }
-}
-
-function processSpeechEngine() {
-  if (speechEngine.speaking || !speechEngine.queue.length || !window.speechSynthesis) return;
-  const item = speechEngine.queue.shift();
-
-  if (item.dropIfStale && (Date.now() - item.addedAt) > SPEECH_STALE_MS) {
-    setTimeout(processSpeechEngine, 0);
-    return;
-  }
-
-  speechEngine.speaking = true;
-  const token = ++speechEngine.currentToken;
-
-  const speakNow = () => {
-    if (token !== speechEngine.currentToken) return;
-    const u = new SpeechSynthesisUtterance(item.text);
-    applyPreferredSpeechVoice(u);
-    u.rate = item.rate;
-
-    let started = false;
-    u.onstart = () => { started = true; };
-
-    const estMs = estimateSpeechMs(item.text, item.rate);
-    const watchdog = setTimeout(() => {
-      if (token !== speechEngine.currentToken) return;
-      speechEngine.speaking = false;
-      if (isAndroidBrowser && !started) {
-        try { window.speechSynthesis.cancel(); } catch(e) {}
-        setTimeout(() => { try { window.speechSynthesis.resume(); } catch(e) {} processSpeechEngine(); }, 180);
-      } else {
-        processSpeechEngine();
-      }
-    }, estMs);
-
-    u.onend = () => {
-      clearTimeout(watchdog);
-      if (token !== speechEngine.currentToken) return;
-      speechEngine.speaking = false;
-      setTimeout(processSpeechEngine, isAndroidBrowser ? 140 : 80);
-    };
-
-    u.onerror = (event) => {
-      clearTimeout(watchdog);
-      if (token !== speechEngine.currentToken) return;
-      const errType = event && event.error;
-      console.warn('[Puhe] speechSynthesis-virhe:', errType || event);
-      speechEngine.speaking = false;
-      // TalkBack tai muu järjestelmän puhe keskeytti lausuman — yritetään
-      // uudelleen muutaman kerran sen sijaan että ilmoitus katoaa hiljaa.
-      const interrupted = errType === 'interrupted' || errType === 'canceled';
-      if (interrupted && (item.retries || 0) < 2) {
-        item.retries = (item.retries || 0) + 1;
-        item.addedAt = Date.now();
-        speechEngine.queue.unshift(item);
-      }
-      if (isAndroidBrowser) {
-        try { if (window.speechSynthesis.paused) window.speechSynthesis.resume(); } catch(e) {}
-      }
-      setTimeout(processSpeechEngine, 180);
-    };
-
-    try {
-      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-      speechSynthesis.speak(u);
-    } catch(e) {
-      clearTimeout(watchdog);
-      speechEngine.speaking = false;
-      console.warn('[Puhe] Lausuman käynnistys epäonnistui:', e);
-      setTimeout(processSpeechEngine, 180);
-    }
+function processSpeechEngine(){
+  if(speechEngine.speaking||speechEngine.timer!==null)return;
+  let item;
+  while(speechEngine.queue.length){item=speechEngine.queue.shift();if(!item.dropIfStale||Date.now()-item.addedAt<=SPEECH_STALE_MS)break;item=null;}
+  if(!item)return;
+  speechEngine.speaking=true;speechEngine.current=item;
+  const token=++speechEngine.currentToken;
+  const valid=()=>token===speechEngine.currentToken;
+  const later=(fn,ms)=>{clearTimeout(speechEngine.timer);speechEngine.timer=setTimeout(()=>{if(!valid())return;speechEngine.timer=null;fn();},ms);};
+  const finish=(retry=false)=>{
+    if(!valid())return;
+    ++speechEngine.currentToken;clearTimeout(speechEngine.timer);speechEngine.timer=null;
+    speechEngine.speaking=false;speechEngine.current=null;
+    if(retry&&item.retries<1){item.retries++;speechEngine.queue.unshift(item);}
+    const nextToken=speechEngine.currentToken;
+    speechEngine.timer=setTimeout(()=>{if(nextToken!==speechEngine.currentToken)return;speechEngine.timer=null;processSpeechEngine();},200);
   };
-
-  if (item.delay) setTimeout(speakNow, item.delay);
-  else speakNow();
+  later(()=>{
+    if(getTalkBackMode()){
+      clearTimeout(srTimer);srEl.textContent='';
+      later(()=>{srEl.textContent=item.text;later(()=>finish(),estimateSpeechMs(item.text,1));},60);return;
+    }
+    if(!window.speechSynthesis){finish();return;}
+    const synth=window.speechSynthesis;
+    let started=false,submitted=false, submittedAt=0;
+    const u=new SpeechSynthesisUtterance(item.text);applyPreferredSpeechVoice(u);u.rate=item.rate;
+    u.onstart=()=>{if(valid())started=true;};
+    u.onboundary=()=>{if(valid())started=true;};
+    u.onend=()=>finish();
+    u.onerror=e=>{if(!valid())return;const early=!started&&(!submitted||Date.now()-submittedAt<250)&&!(e.elapsedTime>0);finish(early&&(e.error==='interrupted'||e.error==='canceled'));};
+    const watch=()=>{
+      if(!valid())return;
+      if(synth.speaking||synth.pending){
+        if(Date.now()-submittedAt<Math.max(30000,estimateSpeechMs(item.text,item.rate)*3)){later(watch,1000);return;}
+        // Only recover a genuinely stalled engine. Invalidate callbacks before cancellation.
+        finish(false);try{synth.cancel();}catch(e){}return;
+      }
+      finish(false);
+    };
+    const submit=()=>{
+      if(!valid())return;
+      if(synth.speaking||synth.pending){later(submit,200);return;}
+      try{if(synth.paused)synth.resume();submittedAt=Date.now();submitted=true;synth.speak(u);if(valid())later(watch,Math.max(5000,estimateSpeechMs(item.text,item.rate)*2));}
+      catch(e){finish(!started&&!submitted);}
+    };submit();
+  },item.delay||0);
 }
-
-function queueSpeech(text, opts) {
-  opts = opts || {};
-  if (!text) return;
-
-  // Jos käyttäjä on kertonut käyttävänsä TalkBackia, luotetaan sen omaan
-  // puheeseen aria-live-alueen kautta. Kahden puhekanavan yhtäaikainen
-  // käyttö saa Androidilla ne katkaisemaan toisensa.
-  if (getTalkBackMode()) {
-    announce(text);
-    return;
-  }
-
-  if (!window.speechSynthesis) return;
-  if (opts.force) clearSpeechQueue();
-
-  speechEngine.queue.push({
-    text,
-    delay: opts.delay || 0,
-    rate: opts.rate || getSpeechRate(),
-    dropIfStale: opts.dropIfStale !== false,
-    addedAt: Date.now(),
-    retries: 0
-  });
+function queueSpeech(text,opts={}){
+  if(!text)return;
+  if(opts.force)clearSpeechQueue();
+  const now=Date.now(),key=String(text).trim().replace(/\s+/g,' ');
+  for(const [k,t] of speechEngine.recent)if(now-t>3000)speechEngine.recent.delete(k);
+  if(speechEngine.recent.has(key)||speechEngine.current?.key===key||speechEngine.queue.some(i=>i.key===key))return;
+  speechEngine.recent.set(key,now);
+  speechEngine.queue.push({text,key,delay:opts.delay||0,rate:opts.rate||getSpeechRate(),dropIfStale:opts.dropIfStale!==false,addedAt:now,retries:0});
   processSpeechEngine();
 }
 
@@ -1899,7 +1826,7 @@ function mdHandleRoads(lat, lon) {
 
   mdMaybeRoadAudio(onRoad, distText, dir, routeAxisForSpeech, userDirForSpeech);
   mdState.lastNearestRoad = nearest;
-  if (onRoad) mdMaybeCrossingAnnouncement(lat, lon, nearest);
+  // Crossing detection runs once in the position/simulation handler.
 }
 
 
@@ -2193,7 +2120,7 @@ mdImportDataFromObject = function(data) {
 mdClearData = function() {
   mdState.roads=[]; mdState.waters=[]; mdState.outdoor=[]; mdState.parking=[]; mdState.structures=[]; mdState.landtypes=[]; mdState.barriers=[]; mdState.elevations=[]; mdState.ownPlaces=[]; mdState.gpxRoutes=[]; mdState.nextOwnPlaceId=1; mdState.nextGpxId=1; mdState.loadedAt=null; mdState.center=null; mdState.centers=[]; mdState.lastNearestRoad=null; mdState.crossingInside={}; mdState.lastCrossingRoadName=''; mdState.ownPlaceInside={}; mdState.categoryInside = {}; mdState.nearbyStages = new Map();
   /* Legacy storage is removed only after a committed database write. */
-  mdUpdateCounts(); mdRenderOwnPlaces(); mdRenderGpxList(); mdRoadDist.textContent='–'; mdWaterDist.textContent='–'; const gd=document.getElementById('mdGpxDist'); if(gd) gd.textContent='–'; mdSetRoadBox('Data tyhjennetty.',''); mdSetWaterBox('Data tyhjennetty.',''); const gs=document.getElementById('mdGpxStatus'); if(gs) gs.textContent='Data tyhjennetty.'; if(mdOwnPlaceStatus) mdOwnPlaceStatus.textContent='Ei omia paikkoja tallennettuna.'; if(mdOwnPlaceDist) mdOwnPlaceDist.textContent='–'; mdSetBanner('Data tyhjennetty.','idle'); announce('Data tyhjennetty.');
+  mdUpdateCounts(); mdRenderOwnPlaces(); mdRenderGpxList(); mdRoadDist.textContent='–'; mdWaterDist.textContent='–'; const gd=document.getElementById('mdGpxDist'); if(gd) gd.textContent='–'; mdSetRoadBox('Data tyhjennetty.',''); mdSetWaterBox('Data tyhjennetty.',''); const gs=document.getElementById('mdGpxStatus'); if(gs) gs.textContent='Data tyhjennetty.'; if(mdOwnPlaceStatus) mdOwnPlaceStatus.textContent='Ei omia paikkoja tallennettuna.'; if(mdOwnPlaceDist) mdOwnPlaceDist.textContent='–'; mdState.transit=[];mdSaveStoredData();mdUpdateCounts();mdSetBanner('Data tyhjennetty. GPX-reitit säilytetty.','idle'); announce('Karttadata tyhjennetty. GPX-reitit säilytetty.');
 };
 
 mdFetchAndMergeAt = async function(lat, lon, sourceText) {
@@ -3079,7 +3006,7 @@ mdGpsToggle.addEventListener('click', async () => {
     const cb = document.getElementById('mdRoadsCb');
     if (!cb || cb.checked) mdMaybeRoadAudio(onRoad, distText, dir, routeAxisForSpeech, userDirForSpeech);
     mdState.lastNearestRoad = nearest;
-    if (onRoad) mdMaybeCrossingAnnouncement(lat, lon, nearest);
+    // Crossing detection runs once in the position/simulation handler.
   };
 
   mdHandleWaters = function(lat, lon) {
@@ -3120,8 +3047,8 @@ mdGpsToggle.addEventListener('click', async () => {
 
   // Täysi tyhjennys, myös reittirelaatiot ja seuratut kohteet.
   mdClearData = function() {
-    for (const key of mdAllListKeys()) mdSetListForGroup(key, []);
-    mdState.nextOwnPlaceId = 1; mdState.nextGpxId = 1;
+    for (const key of mdAllListKeys()) if(key!=='gpx') mdSetListForGroup(key, []);
+    mdState.nextOwnPlaceId = 1;
     mdState.loadedAt = null; mdState.center = null; mdState.centers = [];
     mdState.lastNearestRoad = null; mdState.crossingInside = {}; mdState.lastCrossingRoadName = '';
     mdState.ownPlaceInside = {}; mdState.categoryInside = {}; mdState.nearbyStages = new Map(); mdState.followTargets = []; mdState.lastFollowSpeakTime = 0;
@@ -3131,7 +3058,7 @@ mdGpsToggle.addEventListener('click', async () => {
     mdRoadDist.textContent='–'; mdWaterDist.textContent='–'; const gd=document.getElementById('mdGpxDist'); if(gd) gd.textContent='–';
     mdSetRoadBox('Data tyhjennetty.',''); mdSetWaterBox('Data tyhjennetty.',''); const gs=document.getElementById('mdGpxStatus'); if(gs) gs.textContent='Data tyhjennetty.';
     if(mdOwnPlaceStatus) mdOwnPlaceStatus.textContent='Ei omia paikkoja tallennettuna.'; if(mdOwnPlaceDist) mdOwnPlaceDist.textContent='–';
-    mdSetBanner('Data tyhjennetty.','idle'); announce('Data tyhjennetty.');
+    mdState.transit=[];mdSaveStoredData();mdUpdateCounts();mdSetBanner('Data tyhjennetty. GPX-reitit säilytetty.','idle'); announce('Karttadata tyhjennetty. GPX-reitit säilytetty.');
   };
   if (mdClearBtn) {
     mdClearBtn.addEventListener('click', e => { e.preventDefault(); e.stopImmediatePropagation(); mdClearData(); }, true);
@@ -4055,8 +3982,11 @@ if('serviceWorker' in navigator){
   mdImportDataFromObject = function(data) {
     if (!data || (!Array.isArray(data.roads) && !Array.isArray(data.waters))) throw new Error('Tiedosto ei sisällä kelvollista karttadataa.');
     const merged = mdMergeParsedData({roads:data.roads||[], waters:data.waters||[], outdoor:data.outdoor||[], parking:data.parking||[], transit:data.transit||[], structures:data.structures||[], landtypes:data.landtypes||[], barriers:data.barriers||[], elevations:data.elevations||[], routeRelations:data.routeRelations||[]}, data.center||null);
-    if (Array.isArray(data.ownPlaces)) mdState.ownPlaces = data.ownPlaces;
-    if (Array.isArray(data.gpxRoutes)) mdState.gpxRoutes = data.gpxRoutes;
+    if (Array.isArray(data.ownPlaces)) mdState.ownPlaces = mdMergePersonalItems(mdState.ownPlaces, data.ownPlaces, false);
+    // Legacy full backups may contain GPX; merge rather than overwrite existing routes.
+    if (Array.isArray(data.gpxRoutes)) mdState.gpxRoutes = mdMergePersonalItems(mdState.gpxRoutes, data.gpxRoutes, true);
+    mdState.nextOwnPlaceId = mdState.ownPlaces.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;
+    mdState.nextGpxId = mdState.gpxRoutes.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;
     mdSaveStoredData(); mdUpdateCounts();
     if (typeof mdRenderOwnPlaces === 'function') mdRenderOwnPlaces();
     if (typeof mdRenderGpxList === 'function') mdRenderGpxList();
@@ -4070,7 +4000,7 @@ if('serviceWorker' in navigator){
   let mdLoadAnnounceTimer = null;
   function mdAnnounceLoad(message) {
     const el = document.getElementById('mdLoadAnnounce');
-    if (el) {
+    if (el && !getTalkBackMode()) {
       el.textContent = '';
       clearTimeout(mdLoadAnnounceTimer);
       mdLoadAnnounceTimer = setTimeout(() => { el.textContent = message; }, 60);
@@ -4364,6 +4294,28 @@ mdSaveStoredData=function(){
 };
 mdLoadStoredData=function(){ /* Startup migration is the only reader; never reload over active session data. */ };
 mdRetryBtn.onclick=()=>{if(!mdDbReady){mdDbReport('Tietokanta ei avautunut. Vie varmuuskopio ja avaa sovellus uudelleen.');return;}mdSaveStoredData();};
+function mdMergePersonalItems(existing,incoming,gpx){
+  const result=existing.slice(), ids=new Set(result.map(p=>Number(p.id)));
+  let next=result.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;
+  const coord=p=>p&&p.lat!=null&&p.lon!=null&&Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lon))&&Math.abs(Number(p.lat))<=90&&Math.abs(Number(p.lon))<=180;
+  const key=p=>JSON.stringify([String(p.name||'').trim(),gpx?(p.coords||[]).map(c=>[Number(c.lat),Number(c.lon)]):[Number(p.lat),Number(p.lon)]]);
+  const seen=new Set(result.map(key));
+  for(const p of incoming){
+    if(!p|| (gpx?(!Array.isArray(p.coords)||p.coords.length<2||!p.coords.every(coord)):!coord(p)))continue;
+    const item={...p,name:String(p.name|| (gpx?'GPX-reitti':'Oma paikka')).trim()};
+    if(gpx){item.coords=p.coords.map(c=>({...c,lat:Number(c.lat),lon:Number(c.lon)}));item.kind='gpx';item.typeText='GPX-reitti';}
+    else{item.lat=Number(p.lat);item.lon=Number(p.lon);}
+    const k=key(item);if(seen.has(k))continue;
+    let id=Number(p.id);if(!Number.isSafeInteger(id)||id<1||ids.has(id)){while(ids.has(next))next++;id=next++;}
+    item.id=id;ids.add(id);seen.add(k);result.push(item);
+  }return result;
+}
+
+document.getElementById('mdGpxClearBtn').addEventListener('click',()=>{
+  if(!confirm('Poistetaanko kaikki GPX-reitit?'))return;
+  mdState.gpxRoutes=[];mdState.nextGpxId=1;mdState.followTargets=(mdState.followTargets||[]).filter(t=>t.key!=='gpx'&&t.groupKey!=='gpx');
+  mdSaveStoredData();mdUpdateCounts();mdRenderGpxList();announce('GPX-reitit tyhjennetty.');
+});
 const mdOldImportDb=mdImportDataFromObject;
 mdImportDataFromObject=function(data){mdOldImportDb(data);mdState.nextOwnPlaceId=mdState.ownPlaces.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;mdState.nextGpxId=mdState.gpxRoutes.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;};
 // Keep the panel inert until all categories have been restored, preventing a race with import or deletion.
