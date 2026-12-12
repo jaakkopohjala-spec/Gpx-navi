@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GPX">
 <link rel="manifest" href="manifest.json">
-<title>Kartta ja paikat 12.12.2026</title>
+<title>Kartta ja paikat 12.12.2026 - risteykset 12.12.2026</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
@@ -1965,6 +1965,7 @@ function mdHandlePosition(pos) {
 
   mdHandleRoads(lat, lon);
   mdHandleGpx(lat, lon);
+  mdMaybeCrossingAnnouncement(lat, lon);
   mdHandleWaters(lat, lon);
   mdMaybeNearbyAnnouncements(lat, lon);
   mdHandleUserDirection();
@@ -2282,7 +2283,7 @@ function mdSimSet(lat, lon, heading) {
     mdState.currentHeading = heading;
     mdSetMovementBearingFromSimulation(heading);
   }
-  mdHandleRoads(lat, lon); mdHandleGpx(lat, lon); mdHandleWaters(lat, lon); mdHandleUserDirection();
+  mdHandleRoads(lat, lon); mdHandleGpx(lat, lon); mdMaybeCrossingAnnouncement(lat, lon); mdHandleWaters(lat, lon); mdHandleUserDirection();
  mdMaybeNearbyAnnouncements(lat, lon); mdHandleOwnPlaceDisplay(lat, lon); mdRenderOwnPlaces(); mdRenderGpxList();
   if (mdNearestPanel.style.display !== 'none') mdRenderNearestGroup();
   mdSetBanner('Simulointi käynnissä.', 'paused');
@@ -3278,7 +3279,7 @@ if('serviceWorker' in navigator){
     const roadsCb=document.getElementById('mdRoadsCb');
     if(nearest.kind==='road'&&(!roadsCb||roadsCb.checked)) mdMaybeRoadAudio(on,distText,dir,axis,userDir);
     mdState.lastNearestRoad=nearest;
-    if(on) mdMaybeCrossingAnnouncement(lat,lon,nearest);
+    
   }
   mdHandleRoads=function(lat,lon){ displayTravelStatus(nearestTravelLine(lat,lon),lat,lon); };
 
@@ -3290,7 +3291,7 @@ if('serviceWorker' in navigator){
     if(distEl)distEl.textContent=distText;
     if(statusEl)statusEl.textContent=on?'Olet GPX-reitillä: '+mdFeatureName(nearest.feature)+'. Poikkeama '+distText+'.':'GPX-reitti: '+mdFeatureName(nearest.feature)+', '+distText+' '+dir+'.';
     // Ei automaattista 20 s puhetta. Seuraa-toiminto ilmoittaa valitun GPX-reitin normaalisti.
-    if(on) mdMaybeCrossingAnnouncement(lat,lon,{...nearest,kind:'gpx'});
+    
   };
 
   function samePhysicalLine(a,b){
@@ -4153,5 +4154,105 @@ if('serviceWorker' in navigator){
 
 </script>
 
+<script>
+/* Unified automatic crossing detection, 12.12.2026 */
+(function(){
+  const LOOK=30, ALERT=15, RESET=25;
+  const cb=document.getElementById('mdCrossingContinuationCb');
+  const label=document.createElement('label'); label.className='check-row';
+  label.innerHTML='<input type="checkbox" id="mdProbableCrossingsCb" checked><span>Tunnista myös todennäköiset risteykset</span>';
+  cb.closest('label').insertAdjacentElement('afterend',label);
+  const enabled=id=>!!document.getElementById(id)?.checked;
+  const dist=(a,b)=>haversine(a.lat,a.lon,b.lat,b.lon);
+  const bearing=(a,b)=>bearingDeg(a.lat,a.lon,b.lat,b.lon);
+  const angle=(a,b)=>Math.abs(angleDiff(a,b));
+  const axis=(a,b)=>Math.min(angle(a,b),180-angle(a,b));
+  const name=f=>String(f.name||'').trim().toLocaleLowerCase('fi-FI');
+  const title=f=>[f.typeText||'tie',f.name].filter(Boolean).join(' ');
+  const same=(a,b)=>a===b || (a.id!=null&&a.id===b.id&&a.kind===b.kind);
+  const interp=(a,b,t)=>({lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t});
+  function level(f){const t=f.tags||{}; const yes=v=>!!v&&v!=='no'&&v!=='false'&&v!=='0';
+    if(t.layer!=null&&String(t.layer).trim()!==''&&Number.isFinite(Number(t.layer)))return Number(t.layer);
+    if(yes(t.bridge))return 1; if(yes(t.tunnel))return -1; return 0;
+  }
+  function grade(a,b){return level(a)-level(b);}
+  function nearest(list,p){return list.map(f=>mdNearestFeature([f],p.lat,p.lon)).filter(n=>n&&n.segmentIndex!=null&&n.distance<=10);}
+  let previous=null, memoryRef=null;
+  function select(p,h){
+    const roads=nearest(mdState.roads||[],p), extras=nearest([...(mdState.routeRelations||[]),...(mdState.gpxRoutes||[])],p);
+    const all=[...roads,...extras]; if(!all.length)return null;
+    const physical=roads.length?roads:extras;
+    const score=n=>n.distance+axis(h,n.segmentBearing)*0.065-(previous&&same(previous,n.feature)?2.5:0);
+    physical.sort((a,b)=>score(a)-score(b));
+    let n=physical[0];
+    if(n.distance>7){
+      const competing=all.filter(x=>!same(x.feature,n.feature)&&x.distance+0.15<n.distance);
+      if(competing.length){competing.sort((a,b)=>a.distance-b.distance);n=competing[0];}
+    }
+    previous=n.feature;return n;
+  }
+  function forward(n,h){
+    const out=[],used=new Set();let f=n.feature,i=n.segmentIndex;
+    let sign=angle(h,n.segmentBearing)<=90?1:-1;
+    let a={lat:n.closestLat,lon:n.closestLon}, remaining=LOOK, incoming=sign>0?n.segmentBearing:(n.segmentBearing+180)%360;
+    used.add(f);
+    while(remaining>0.01){
+      const c=f.coords;let j=sign>0?i+1:i;
+      for(;j>=0&&j<c.length;j+=sign){const b=c[j],len=dist(a,b);if(len<0.01){a=b;continue;}
+        const end=len>remaining?interp(a,b,remaining/len):b;
+        out.push({a,b:end,f});incoming=bearing(a,b);remaining-=Math.min(len,remaining);a=end;if(remaining<=0.01)return out;
+      }
+      let best=null;
+      for(const other of mdState.roads||[]){if(used.has(other)||!other.coords||other.coords.length<2)continue;
+        const oc=other.coords;for(const s of [1,-1]){const e=s===1?oc[0]:oc[oc.length-1],next=s===1?oc[1]:oc[oc.length-2];
+          const gap=dist(a,e),turn=angle(incoming,bearing(e,next));if(gap>1.5||turn>35)continue;
+          const score=gap*3+turn/10-(name(f)&&name(f)===name(other)?2:0);
+          if(!best||score<best.score)best={other,s,e,gap,score};}}
+      if(!best)break; remaining-=best.gap; f=best.other;used.add(f);sign=best.s;i=sign===1?0:f.coords.length-2;a=best.e;
+    }return out;
+  }
+  function probable(seg,oc,j){
+    if(!enabled('mdProbableCrossingsCb'))return null;
+    for(const k of [j,j+1]){if(k!==0&&k!==oc.length-1)continue;
+      const e=oc[k],inner=oc[k===0?1:k-1],q=mdClosestOnSegment(e.lat,e.lon,seg.a,seg.b);
+      if(q.distance>5||q.distance<0.001)continue;
+      const toward=bearing(e,q),extension=bearing(inner,e),turn=angle(toward,extension),cross=axis(extension,bearing(seg.a,seg.b));
+      if(turn>(q.distance<=3?35:20)||cross<(q.distance<=3?25:40))continue;
+      return {lat:q.lat,lon:q.lon};
+    }return null;
+  }
+  function sides(h,oc,j,x){return mdCrossingDirectionText(h,oc,j,x);}
+  function directions(oc,j,x){return [...new Set([oc[j>0?j-1:j],oc[j+2<oc.length?j+2:j+1]].filter(p=>dist(p,x)>=2).map(p=>degToText(bearing(x,p))))];}
+  function compatible(a,b){return a.grade===b.grade&&a.kind===b.kind&&((same(a.f,b.f))||(name(a.f)&&name(a.f)===name(b.f))||(!name(a.f)&&!name(b.f)&&a.f.typeText===b.f.typeText&&a.side&&b.side&&a.side!==b.side&&a.side!=='poikittain'&&b.side!=='poikittain'))&&dist(a.x,b.x)<=4;}
+  mdMaybeCrossingAnnouncement=function(lat,lon){
+    const p={lat,lon};if(memoryRef!==mdState.crossingInside){memoryRef=mdState.crossingInside;previous=null;}
+    for(const k of Object.keys(memoryRef)){const m=memoryRef[k];if(!m||!m.x||dist(p,m.x)>RESET)delete memoryRef[k];}
+    const h=mdCurrentMovingBearing();if(h==null||!Number.isFinite(h))return;
+    const n=select(p,h);if(!n)return;
+    const path=forward(n,h), found=[];
+    const candidates=[...(enabled('mdRoadsCb')?(mdState.roads||[]).map(f=>({f,kind:'road'})):[]),...(enabled('mdGpxCb')?(mdState.gpxRoutes||[]).map(f=>({f,kind:'route'})):[]),...(enabled('mdRoadsCb')?(mdState.routeRelations||[]).map(f=>({f,kind:'route'})):[]),...(enabled('mdWaterCb')?(mdState.waters||[]).map(f=>({f,kind:'water'})):[])];
+    for(const {f,kind} of candidates){const oc=f.coords||[];for(let j=0;j<oc.length-1;j++){
+      const c=oc[j],d=oc[j+1];if(mdClosestOnSegment(lat,lon,c,d).distance>ALERT+5)continue;
+      for(const seg of path){if(same(seg.f,f))continue;
+        const cross=axis(bearing(seg.a,seg.b),bearing(c,d));if(kind!=='water'&&cross<20)continue;
+        const g=kind==='water'?0:grade(seg.f,f);
+        let x=mdLineIntersectionMeters(seg.a,seg.b,c,d,lat,lon);
+        if(!x&&kind!=='water'&&!g)x=probable(seg,oc,j);if(!x)continue;
+        const distance=dist(p,x);if(distance>ALERT|| (distance>1&&angle(h,bearing(p,x))>100))continue;
+        const side=kind==='water'||g?'':sides(h,oc,j,x);
+        const item={f,kind,x,distance,side,grade:g,dirs:directions(oc,j,x)};
+        const old=found.find(v=>compatible(v,item));if(old){if(old.side&&side&&old.side!==side)old.side='poikittain';else if(!old.side)old.side=side;old.dirs=[...new Set([...old.dirs,...item.dirs])];}else found.push(item);
+      }
+    }}
+    for(const item of found.sort((a,b)=>a.distance-b.distance)){
+      if(Object.values(memoryRef).some(m=>compatible(m,item)))continue;
+      let msg=item.kind==='water'?'Risteää vesistön kanssa':item.grade>0?'Ylität: '+title(item.f):item.grade<0?'Alitat: '+title(item.f):title(item.f)+(item.side?' '+item.side:'');
+      if(!item.grade&&item.kind!=='water'&&enabled('mdCrossingContinuationCb')&&item.dirs.length)msg+=', jatkuu '+item.dirs.join(' ja ');
+      const key=String(item.f.id)+':'+item.x.lat+':'+item.x.lon+':'+item.grade;
+      memoryRef[key]=item;mdSpeak(msg);
+    }
+  };
+})();
+</script>
 </body>
 </html>
