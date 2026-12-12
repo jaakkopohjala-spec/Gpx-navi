@@ -236,6 +236,7 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 #panel-map > .info-action-row .info-box { padding:.4rem .5rem; min-height:44px; }
 #panel-map > .info-action-row .info-action-btn { min-width:0; width:auto; max-width:9rem; padding:.25rem .45rem; overflow-wrap:anywhere; }
 #panel-map > .btn { min-height:44px; font-size:.85rem; }
+.home-actions #mdGpsToggle, .home-actions #mdOpenLoadBtn { min-height:67px; }
 </style>
 </head>
 <body>
@@ -1128,7 +1129,7 @@ function mdClearData() {
   mdState.crossingInside = {};
   mdState.ownPlaceInside = {};
   mdState.categoryInside = {}; mdState.nearbyStages = new Map();
-  try { localStorage.removeItem(MD_STORAGE_KEY); } catch(e) {}
+  /* Legacy storage is removed only after a committed database write. */
   mdUpdateCounts();
   mdRoadDist.textContent = '–';
   mdWaterDist.textContent = '–';
@@ -1958,7 +1959,7 @@ function mdMaybeNearbyAnnouncements(lat, lon) {
   for (const [group, id] of groups) {
     const cb = document.getElementById(id);
     if (!cb || !cb.checked) continue;
-    for (const f of mdState[group] || []) {
+    for (const f of mdSpatialNearby(mdState[group] || [], lat, lon, 20)) {
       const own = group === 'ownPlaces';
       const key = group + ':' + (own ? f.id : mdFeatureKey(f));
       const n = own ? {distance:haversine(lat,lon,f.lat,f.lon), closestLat:f.lat,closestLon:f.lon} : mdNearestFeature([f],lat,lon);
@@ -2116,15 +2117,6 @@ const mdParseOverpassOriginal = mdParseOverpass;
 mdParseOverpass = mdParseOverpassExtended;
 
 mdMergeParsedData = function(parsed, center) {
-  // Varmistetaan, että muistissa oleva vanha aineisto on mukana ennen yhdistämistä.
-  // Tämä estää uuden karttalatauksen tai tuonnin korvaamasta aiemmin tallennettua dataa,
-  // jos sivu on juuri avattu tai tila on muuten tyhjä mutta localStoragessa on aineistoa.
-  const hasMemoryData = ['roads','waters','outdoor','parking','structures','landtypes','barriers','elevations']
-    .some(k => Array.isArray(mdState[k]) && mdState[k].length);
-  if (!hasMemoryData) {
-    try { mdLoadStoredData(); } catch(e) {}
-  }
-
   const roadMerge = mdMergeFeatureLists(mdState.roads || [], parsed.roads || []);
   const waterMerge = mdMergeFeatureLists(mdState.waters || [], parsed.waters || []);
   const outdoorMerge = mdMergeFeatureLists(mdState.outdoor || [], parsed.outdoor || []);
@@ -2200,7 +2192,7 @@ mdImportDataFromObject = function(data) {
 };
 mdClearData = function() {
   mdState.roads=[]; mdState.waters=[]; mdState.outdoor=[]; mdState.parking=[]; mdState.structures=[]; mdState.landtypes=[]; mdState.barriers=[]; mdState.elevations=[]; mdState.ownPlaces=[]; mdState.gpxRoutes=[]; mdState.nextOwnPlaceId=1; mdState.nextGpxId=1; mdState.loadedAt=null; mdState.center=null; mdState.centers=[]; mdState.lastNearestRoad=null; mdState.crossingInside={}; mdState.lastCrossingRoadName=''; mdState.ownPlaceInside={}; mdState.categoryInside = {}; mdState.nearbyStages = new Map();
-  try { localStorage.removeItem(MD_STORAGE_KEY); } catch(e) {}
+  /* Legacy storage is removed only after a committed database write. */
   mdUpdateCounts(); mdRenderOwnPlaces(); mdRenderGpxList(); mdRoadDist.textContent='–'; mdWaterDist.textContent='–'; const gd=document.getElementById('mdGpxDist'); if(gd) gd.textContent='–'; mdSetRoadBox('Data tyhjennetty.',''); mdSetWaterBox('Data tyhjennetty.',''); const gs=document.getElementById('mdGpxStatus'); if(gs) gs.textContent='Data tyhjennetty.'; if(mdOwnPlaceStatus) mdOwnPlaceStatus.textContent='Ei omia paikkoja tallennettuna.'; if(mdOwnPlaceDist) mdOwnPlaceDist.textContent='–'; mdSetBanner('Data tyhjennetty.','idle'); announce('Data tyhjennetty.');
 };
 
@@ -3134,7 +3126,7 @@ mdGpsToggle.addEventListener('click', async () => {
     mdState.lastNearestRoad = null; mdState.crossingInside = {}; mdState.lastCrossingRoadName = '';
     mdState.ownPlaceInside = {}; mdState.categoryInside = {}; mdState.nearbyStages = new Map(); mdState.followTargets = []; mdState.lastFollowSpeakTime = 0;
     mdState.lastRouteRelationSpeakTime = 0;
-    try { localStorage.removeItem(MD_STORAGE_KEY); } catch(e) {}
+    /* Legacy storage is removed only after a committed database write. */
     mdUpdateCounts(); mdRenderOwnPlaces(); mdRenderGpxList();
     mdRoadDist.textContent='–'; mdWaterDist.textContent='–'; const gd=document.getElementById('mdGpxDist'); if(gd) gd.textContent='–';
     mdSetRoadBox('Data tyhjennetty.',''); mdSetWaterBox('Data tyhjennetty.',''); const gs=document.getElementById('mdGpxStatus'); if(gs) gs.textContent='Data tyhjennetty.';
@@ -3160,7 +3152,6 @@ mdGpsToggle.addEventListener('click', async () => {
   }
 })();
 
-mdLoadStoredData();
 mdUpdateCounts();
 mdRenderOwnPlaces();
 
@@ -3902,10 +3893,7 @@ if('serviceWorker' in navigator){
   }
 
   mdState.transit = Array.isArray(mdState.transit) ? mdState.transit : [];
-  try {
-    const stored = JSON.parse(localStorage.getItem(MD_STORAGE_KEY) || '{}');
-    if (Array.isArray(stored.transit)) mdState.transit = stored.transit;
-  } catch(e) {}
+
 
   function transitTypeText(tags) {
     if (tags.highway === 'bus_stop') return 'bussipysäkki';
@@ -4193,10 +4181,10 @@ if('serviceWorker' in navigator){
     if(yes(t.bridge))return 1; if(yes(t.tunnel))return -1; return 0;
   }
   function grade(a,b){return level(a)-level(b);}
-  function nearest(list,p){return list.map(f=>mdNearestFeature([f],p.lat,p.lon)).filter(n=>n&&n.segmentIndex!=null&&n.distance<=10);}
+  function nearest(list,p){return mdSpatialNearby(list,p.lat,p.lon,10).map(f=>mdNearestFeature([f],p.lat,p.lon)).filter(n=>n&&n.segmentIndex!=null&&n.distance<=10);}
   let previous=null, memoryRef=null;
   function select(p,h){
-    const roads=nearest(mdState.roads||[],p), extras=nearest([...(mdState.routeRelations||[]),...(mdState.gpxRoutes||[])],p);
+    const roads=nearest(mdState.roads||[],p), extras=[...nearest(mdState.routeRelations||[],p),...nearest(mdState.gpxRoutes||[],p)];
     const all=[...roads,...extras]; if(!all.length)return null;
     const physical=roads.length?roads:extras;
     const score=n=>n.distance+axis(h,n.segmentBearing)*0.065-(previous&&same(previous,n.feature)?2.5:0);
@@ -4220,7 +4208,7 @@ if('serviceWorker' in navigator){
         out.push({a,b:end,f});incoming=bearing(a,b);remaining-=Math.min(len,remaining);a=end;if(remaining<=0.01)return out;
       }
       let best=null;
-      for(const other of mdState.roads||[]){if(used.has(other)||!other.coords||other.coords.length<2)continue;
+      for(const other of mdSpatialNearby(mdState.roads||[],a.lat,a.lon,2)){if(used.has(other)||!other.coords||other.coords.length<2)continue;
         const oc=other.coords;for(const s of [1,-1]){const e=s===1?oc[0]:oc[oc.length-1],next=s===1?oc[1]:oc[oc.length-2];
           const gap=dist(a,e),turn=angle(incoming,bearing(e,next));if(gap>1.5||turn>35)continue;
           const score=gap*3+turn/10-(name(f)&&name(f)===name(other)?2:0);
@@ -4247,7 +4235,7 @@ if('serviceWorker' in navigator){
     const h=mdCurrentMovingBearing();if(h==null||!Number.isFinite(h))return;
     const n=select(p,h);if(!n)return;
     const path=forward(n,h), found=[];
-    const candidates=[...(enabled('mdRoadsCb')?(mdState.roads||[]).map(f=>({f,kind:'road'})):[]),...(enabled('mdGpxCb')?(mdState.gpxRoutes||[]).map(f=>({f,kind:'route'})):[]),...(enabled('mdRoadsCb')?(mdState.routeRelations||[]).map(f=>({f,kind:'route'})):[]),...(enabled('mdWaterCb')?(mdState.waters||[]).map(f=>({f,kind:'water'})):[])];
+    const candidates=[...(enabled('mdRoadsCb')?mdSpatialNearby(mdState.roads||[],lat,lon,20).map(f=>({f,kind:'road'})):[]),...(enabled('mdGpxCb')?mdSpatialNearby(mdState.gpxRoutes||[],lat,lon,20).map(f=>({f,kind:'route'})):[]),...(enabled('mdRoadsCb')?mdSpatialNearby(mdState.routeRelations||[],lat,lon,20).map(f=>({f,kind:'route'})):[]),...(enabled('mdWaterCb')?mdSpatialNearby(mdState.waters||[],lat,lon,20).map(f=>({f,kind:'water'})):[])];
     for(const {f,kind} of candidates){const oc=f.coords||[];for(let j=0;j<oc.length-1;j++){
       const c=oc[j],d=oc[j+1];if(mdClosestOnSegment(lat,lon,c,d).distance>ALERT+5)continue;
       for(const seg of path){if(same(seg.f,f))continue;
@@ -4270,6 +4258,139 @@ if('serviceWorker' in navigator){
     }
   };
 })();
+
+/* IndexedDB persistence and spatial index, 12.12.2026. */
+const MD_DB_KEYS = ['roads','waters','outdoor','parking','transit','structures','landtypes','barriers','elevations','routeRelations','ownPlaces','gpxRoutes'];
+let mdSpatialCache = new WeakMap();
+function mdSpatialNearby(list, lat, lon, radius) {
+  if (!Array.isArray(list) || list.length < 24 || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>85 || Math.abs(lon)>179) return list;
+  const step = 0.01;
+  let idx = mdSpatialCache.get(list);
+  if (!idx || idx.length !== list.length) {
+    idx = {length:list.length, cells:new Map(), wide:[]};
+    for (const f of list) {
+      const points = f.coords && f.coords.length ? f.coords : [f];
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      for (const p of points) {
+        if (!Number.isFinite(p.lat)||!Number.isFinite(p.lon)) continue;
+        minX=Math.min(minX,p.lon);maxX=Math.max(maxX,p.lon);minY=Math.min(minY,p.lat);maxY=Math.max(maxY,p.lat);
+      }
+      const x0=Math.floor(minX/step),x1=Math.floor(maxX/step),y0=Math.floor(minY/step),y1=Math.floor(maxY/step);
+      if (!Number.isFinite(x0)||!Number.isFinite(y0)||(x1-x0+1)*(y1-y0+1)>256) {idx.wide.push(f);continue;}
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+        const k=x+':'+y;let cell=idx.cells.get(k);if(!cell)idx.cells.set(k,cell=[]);cell.push(f);
+      }
+    }
+    mdSpatialCache.set(list,idx);
+  }
+  // Conservative bounding rectangle; whole feature bounding boxes also include polygon interiors.
+  const dy=radius/100000, dx=dy/Math.max(0.01,Math.cos((Math.abs(lat)+dy)*Math.PI/180));
+  const x0=Math.floor((lon-dx)/step),x1=Math.floor((lon+dx)/step),y0=Math.floor((lat-dy)/step),y1=Math.floor((lat+dy)/step);
+  if ((x1-x0+1)*(y1-y0+1)>4096) return list;
+  const found=new Set(idx.wide);
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(const f of idx.cells.get(x+':'+y)||[])found.add(f);
+  return Array.from(found);
+}
+const mdNearestUnindexed=mdNearestFeature;
+mdNearestFeature=function(list,lat,lon){
+  if(!Array.isArray(list)||list.length<24)return mdNearestUnindexed(list||[],lat,lon);
+  for(const r of [30,100,300,1000,3000,10000]){
+    const candidates=mdSpatialNearby(list,lat,lon,r);
+    const best=mdNearestUnindexed(candidates,lat,lon);
+    if(candidates===list||candidates.length===list.length||(best&&best.distance<=r))return best;
+  }
+  return mdNearestUnindexed(list,lat,lon);
+};
+const mdDbStatus=document.createElement('div');
+mdDbStatus.className='info-box';mdDbStatus.id='mdStorageStatus';mdDbStatus.setAttribute('role','status');mdDbStatus.textContent='Tallennustilaa avataan.';
+const mdDbInfo=document.createElement('div');mdDbInfo.className='info-box';mdDbInfo.id='mdStorageInfo';
+const mdPersistBtn=document.createElement('button');mdPersistBtn.type='button';mdPersistBtn.className='btn btn-blue';mdPersistBtn.textContent='Pyydä pysyvää tallennustilaa';
+const mdRetryBtn=document.createElement('button');mdRetryBtn.type='button';mdRetryBtn.className='btn btn-yellow';mdRetryBtn.textContent='Tallenna aineisto uudelleen';
+const mdDbRegion=document.getElementById('mdDataInfoContent');mdDbRegion.append(mdDbInfo,mdPersistBtn,mdRetryBtn);
+const mdLoadInner=document.querySelector('#mdLoadPanel .view-inner');mdLoadInner.insertBefore(mdDbStatus,mdLoadInner.children[1]);
+let mdDb=null, mdDbReady=false, mdDbPending=false, mdDbWriting=false, mdDbDirty=false, mdDbFailed=false, mdDbBytes=null;
+function mdDbReport(msg,speak=true){mdDbStatus.textContent=msg;if(speak){if(getTalkBackMode())announce(msg);else mdSpeak(msg);}}
+function mdDbOpen(){return new Promise((resolve,reject)=>{
+  if(!window.indexedDB){reject(new Error('IndexedDB ei ole käytettävissä.'));return;}
+  const req=indexedDB.open('KarttaJaPaikat',1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('data'))req.result.createObjectStore('data');};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Sulje sovelluksen muut avoimet ikkunat.'));
+});}
+function mdDbRead(){return new Promise((resolve,reject)=>{
+  const tx=mdDb.transaction('data','readonly'),store=tx.objectStore('data'),data={};
+  for(const k of ['meta',...MD_DB_KEYS]){const r=store.get(k);r.onsuccess=()=>{data[k]=r.result;};}
+  tx.oncomplete=()=>resolve(data);tx.onabort=tx.onerror=()=>reject(tx.error||new Error('Tietokannan luku epäonnistui.'));
+});}
+function mdDbWrite(){return new Promise((resolve,reject)=>{
+  const tx=mdDb.transaction('data','readwrite'),store=tx.objectStore('data');
+  try{
+    store.put({loadedAt:mdState.loadedAt||null,center:mdState.center||null,centers:mdState.centers||[],savedAt:Date.now()},'meta');
+    for(const k of MD_DB_KEYS)store.put(mdState[k]||[],k);
+  }catch(e){try{tx.abort();}catch(_){}reject(e);return;}
+  tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||new Error('Tietokannan kirjoitus epäonnistui.'));
+});}
+function mdApplyStored(data,meta){
+  for(const k of MD_DB_KEYS)mdState[k]=Array.isArray(data[k])?data[k]:[];
+  mdState.loadedAt=meta.loadedAt||null;mdState.center=meta.center||null;mdState.centers=Array.isArray(meta.centers)?meta.centers:(meta.center?[meta.center]:[]);
+  mdState.nextOwnPlaceId=mdState.ownPlaces.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;
+  mdState.nextGpxId=mdState.gpxRoutes.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;
+  mdSpatialCache=new WeakMap();mdUpdateCounts();mdRenderOwnPlaces();mdRenderGpxList();
+}
+async function mdStorageInfo(){
+  let usage='ei saatavilla',quota='ei saatavilla',persistent='ei tiedossa';
+  const mb=n=>Number.isFinite(n)?(n/1048576).toFixed(1)+' Mt':'ei saatavilla';
+  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();usage=mb(e.usage);quota=mb(e.quota);}}catch(e){}
+  try{if(navigator.storage&&navigator.storage.persisted)persistent=await navigator.storage.persisted()?'myönnetty':'ei myönnetty';}catch(e){}
+  mdDbInfo.textContent='Tallennustapa: '+(mdDbReady?'IndexedDB':'ei käytettävissä')+'. Sivuston käytetty tallennustila (arvio): '+usage+'. Sivuston tallennuskiintiö (arvio): '+quota+'. Pysyvä tallennustila: '+persistent+'.';
+}
+async function mdRequestPersistence(speak){try{
+  if(!navigator.storage||!navigator.storage.persist){if(speak)mdDbReport('Selain ei tue pysyvän tallennustilan pyytämistä.');return;}
+  const ok=await navigator.storage.persist();if(speak)mdDbReport(ok?'Pysyvä tallennustila myönnetty.':'Selain ei myöntänyt pysyvää tallennustilaa.');
+}catch(e){if(speak)mdDbReport('Pysyvän tallennustilan pyyntö epäonnistui.');}finally{mdStorageInfo();}}
+mdPersistBtn.onclick=()=>mdRequestPersistence(true);
+async function mdFlushDb(){
+  if(mdDbWriting||!mdDbReady||!mdDbDirty)return;
+  mdDbWriting=true;mdDbPending=false;mdDbDirty=false;
+  try{await mdDbWrite();mdDbFailed=false;
+    if(!mdDbDirty){mdDbReport('Aineisto tallennettu selaimen IndexedDB-tietokantaan.');mdStorageInfo();}
+  }catch(e){mdDbDirty=true;mdDbFailed=true;mdDbReport('Pysyvä tallennus epäonnistui. Aineisto on vain tässä istunnossa. Vie varmuuskopio.');console.warn(e);}
+  finally{mdDbWriting=false;if(mdDbDirty&&!mdDbFailed)mdFlushDb();}
+}
+mdSaveStoredData=function(){
+  mdSpatialCache=new WeakMap();mdDbDirty=true;
+  if(!mdDbReady){mdDbReport('Tietokanta ei ole käytettävissä. Vie aineisto varmuuskopioksi.');return;}
+  mdDbFailed=false;
+  if(!mdDbPending&&!mdDbWriting){mdDbPending=true;Promise.resolve().then(mdFlushDb);}
+};
+mdLoadStoredData=function(){ /* Startup migration is the only reader; never reload over active session data. */ };
+mdRetryBtn.onclick=()=>{if(!mdDbReady){mdDbReport('Tietokanta ei avautunut. Vie varmuuskopio ja avaa sovellus uudelleen.');return;}mdSaveStoredData();};
+const mdOldImportDb=mdImportDataFromObject;
+mdImportDataFromObject=function(data){mdOldImportDb(data);mdState.nextOwnPlaceId=mdState.ownPlaces.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;mdState.nextGpxId=mdState.gpxRoutes.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;};
+// Keep the panel inert until all categories have been restored, preventing a race with import or deletion.
+(async function mdInitDb(){
+  const panel=document.getElementById('panel-map');panel.inert=true;
+  const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='Avataan tallennettua kartta-aineistoa.';panel.parentNode.insertBefore(loading,panel);
+  let legacy=null;
+  try{
+    const raw=localStorage.getItem(MD_STORAGE_KEY)||localStorage.getItem('gpxAppMaastodataV1');if(raw)legacy=JSON.parse(raw);
+  }catch(e){console.warn('Vanhan aineiston luku epäonnistui',e);}
+  try{
+    mdDb=await mdDbOpen();const data=await mdDbRead();
+    if(data.meta){mdApplyStored(data,data.meta);mdDbReady=true;mdDbReport('Tallennettu kartta-aineisto avattu.',false);}
+    else if(legacy){
+      mdApplyStored(legacy,legacy);await mdDbWrite();const check=await mdDbRead();
+      if(!check.meta||MD_DB_KEYS.some(k=>!Array.isArray(check[k])||check[k].length!==(legacy[k]||[]).length))throw new Error('Siirron tarkistus epäonnistui.');
+      mdDbReady=true;
+      try{localStorage.removeItem(MD_STORAGE_KEY);localStorage.removeItem('gpxAppMaastodataV1');}catch(e){}
+      mdDbReport('Vanha kartta-aineisto, omat paikat ja GPX-reitit siirretty tietokantaan.');
+    }else{mdDbReady=true;mdDbReport('IndexedDB-tallennus käytössä.',false);}
+    mdDb.onversionchange=()=>{mdDb.close();mdDbReady=false;mdDbReport('Tietokannan versio muuttui. Avaa sovellus uudelleen.');};
+    mdRequestPersistence(false);
+  }catch(e){if(legacy)mdApplyStored(legacy,legacy);mdDbReady=false;mdDbReport('Tietokannan avaaminen tai siirto epäonnistui. Vanhaa tallennetta ei poistettu. Vie varmuuskopio.');console.warn(e);}
+  finally{panel.inert=false;loading.remove();mdStorageInfo();}
+})();
+window.addEventListener('beforeunload',e=>{if(mdDbDirty||mdDbWriting){e.preventDefault();e.returnValue='';}});
+
 </script>
 </body>
 </html>
