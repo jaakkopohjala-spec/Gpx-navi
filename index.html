@@ -239,7 +239,7 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 .home-actions #mdGpsToggle, .home-actions #mdOpenLoadBtn { min-height:67px; }
 </style>
 <style>
-#appTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;top:0;z-index:20;background:var(--bg);padding:4px 0} #appTabs button{min-height:48px;font-size:.78rem;padding:3px;overflow-wrap:anywhere} #appTabs [aria-selected=true]{outline:2px solid currentColor;outline-offset:-3px;font-weight:bold} .tab-page[hidden]{display:none!important} .tab-page{display:flex;flex-direction:column;gap:.45rem} #mdLoadPanel,#mdNotificationsPanel{position:static;inset:auto;padding:0;z-index:auto;width:100%;overflow:visible} #mdLoadPanel .view-header,#mdNotificationsPanel .view-header{display:none} #mdSaveLocationBtn{min-height:67px} #compassDial{width:min(100%,340px);align-self:center;background:#fff;border-radius:50%} #compassReading{text-align:center;font-size:1.5rem;font-weight:bold}
+.home-actions #mdSaveLocationBtn,.home-actions #mdGpsToggle{height:67px;min-height:67px} .home-actions [hidden]{display:none!important} #mdLoadPanel .view-inner,#mdNotificationsPanel .view-inner{display:flex;flex-direction:column} #appTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;top:0;z-index:20;background:var(--bg);padding:4px 0} #appTabs button{min-height:48px;font-size:.78rem;padding:3px;overflow-wrap:anywhere} #appTabs [aria-selected=true]{outline:2px solid currentColor;outline-offset:-3px;font-weight:bold} .tab-page[hidden]{display:none!important} .tab-page{display:flex;flex-direction:column;gap:.45rem} #mdLoadPanel,#mdNotificationsPanel{position:static;inset:auto;padding:0;z-index:auto;width:100%;overflow:visible} #mdLoadPanel .view-header,#mdNotificationsPanel .view-header{display:none} #mdSaveLocationBtn{min-height:67px} #compassDial{width:min(100%,340px);align-self:center;background:#fff;border-radius:50%} #compassReading{text-align:center;font-size:1.5rem;font-weight:bold}
 </style></head>
 <body>
 
@@ -1081,14 +1081,14 @@ function mdDirectionMode() {
 }
 
 function mdClockTextFromBearing(targetBearing) {
-  if (mdDirectionMode() !== 'clock') return degToText(targetBearing);
-  const heading = compassNavigationHeading();
-  if (heading == null) return degToText(targetBearing);
-  const rel = (targetBearing - heading + 360) % 360;
-  let hour = Math.round(rel / 30);
-  if (hour === 0 || hour === 12) hour = 12;
-  else if (hour > 12) hour = hour - 12;
-  return 'klo ' + hour;
+  if(!Number.isFinite(targetBearing)) return '';
+  const out=[], mode=cpMode(), gps=mdCurrentMovingBearing(), c=cpFresh();
+  if(cpChecked('dirCardinal',true)) out.push(degToText(targetBearing));
+  const relative=cpChecked('dirRelative',true), clock=cpChecked('dirClock'), both=mode==='both';
+  const add=(h,prefix='')=>{if(h==null)return;const r=cpNorm(targetBearing-h);const parts=[];if(relative)parts.push(['edessä','etuoikealla','oikealla','takaoikealla','takana','takavasemmalla','vasemmalla','etuvasemmalla'][Math.round(r/45)%8]);if(clock)parts.push('kello '+(Math.round(r/30)%12||12));if(parts.length)out.push(prefix+parts.join(', '));};
+  if(both){add(gps,'liikesuuntaan ');add(c,'kompassiin ');}else add(compassNavigationHeading());
+  if(cpChecked('dirDegrees'))out.push(Math.round(cpNorm(targetBearing))%360+' astetta');
+  return out.join(', ');
 }
 
 function mdDirectionFromTo(lat, lon, targetLat, targetLon) {
@@ -1906,6 +1906,7 @@ function mdHandlePosition(pos) {
   mdState.currentLat = lat;
   mdState.currentLon = lon;
   mdUpdateMovementBearing(lat, lon);
+  cpSpeedUpdate(pos);
   if (heading != null && !isNaN(heading)) mdState.currentHeading = heading;
 
   mdHandleRoads(lat, lon);
@@ -4352,28 +4353,45 @@ let compassTab=0, compassRaw=null, compassTime=0, compassHeading=null, compassLi
 const cpGet=id=>document.getElementById(id);
 const cpNorm=a=>(a%360+360)%360;
 const cpDelta=(a,b)=>((b-a+540)%360)-180;
-const cpMode=()=>cpGet('compassMode').value;
-function compassNavigationHeading(){const gps=mdCurrentMovingBearing();const c=compassTime && Date.now()-compassTime<5000?compassHeading:null;return cpMode()==='gps'?gps:cpMode()==='auto'?(gps??c):c;}
+const cpMode=()=>cpGet('compassMode')?.value||'auto';
+let cpAutoGps=false,cpSpeedCandidate=null,cpSpeedSince=0,cpPrevFix=null;
+function cpChecked(id,def=false){return cpGet(id)?.checked??def;}
+function cpFresh(){return compassTime&&Date.now()-compassTime<5000?compassHeading:null;}
+function cpSpeedUpdate(pos){const now=Date.now(),p=pos.coords;let speed=p.speed;if(!Number.isFinite(speed)||speed<0){speed=null;if(cpPrevFix&&now>cpPrevFix.t){const d=haversine(cpPrevFix.lat,cpPrevFix.lon,p.latitude,p.longitude);const uncertainty=Math.max(p.accuracy||0,cpPrevFix.acc||0);if(d>uncertainty)speed=d/((now-cpPrevFix.t)/1000);else if(uncertainty<=5)speed=0;}}cpPrevFix={lat:p.latitude,lon:p.longitude,t:now,acc:p.accuracy};const candidate=speed==null?null:speed<0.5?false:speed>1?true:null;if(candidate===null){cpSpeedCandidate=null;return;}if(candidate!==cpSpeedCandidate){cpSpeedCandidate=candidate;cpSpeedSince=now;}else if(now-cpSpeedSince>=4000)cpAutoGps=candidate;}
+function compassNavigationHeading(){const gps=mdCurrentMovingBearing(),c=cpFresh(),mode=cpMode();return mode==='gps'?gps:mode==='compass'?c:mode==='auto'?(cpAutoGps?(gps??c):(c??gps)):(gps??c);}
+
 const cpRoot=cpGet('panel-map'), cpTabs=document.createElement('div');cpTabs.id='appTabs';cpTabs.setAttribute('role','tablist');cpTabs.setAttribute('aria-label','Sovelluksen välilehdet');
 cpGet('appTitle').after(cpTabs);
 const cpPages=['Koti','Karttatoiminnot','Kompassi','Asetukset'].map((name,i)=>{const b=document.createElement('button');b.className='btn btn-blue';b.id='appTab'+i;b.textContent=name;b.setAttribute('role','tab');b.setAttribute('aria-controls','appPage'+i);cpTabs.append(b);const p=document.createElement('section');p.id='appPage'+i;p.className='tab-page';p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);cpRoot.insertBefore(p,cpGet('mdLoadPanel'));b.onclick=()=>cpSelect(i,true);b.onkeydown=e=>{let n=({ArrowRight:(i+1)%4,ArrowLeft:(i+3)%4,Home:0,End:3})[e.key];if(n!==undefined){e.preventDefault();cpSelect(n,true);cpGet('appTab'+n).focus();}};return p;});
 for(const el of Array.from(cpRoot.children)){if(el===cpTabs||el.id==='appTitle'||cpPages.includes(el)||el.classList.contains('full-view'))continue;cpPages[0].append(el);}
-for(const id of ['mdOpenLoadBtn','mdNotificationsBtn'])cpGet(id).hidden=true;
+for(const id of ['mdOpenLoadBtn','mdNotificationsBtn'])cpGet(id).remove();
 for(const [i,id] of [[1,'mdLoadPanel'],[3,'mdNotificationsPanel']]){const el=cpGet(id);el.classList.remove('full-view');el.style.display='';cpPages[i].append(el);}
 cpPages[2].innerHTML=`<button class="btn btn-green" id="compassEnable">Ota kompassi käyttöön</button><p id="compassStatus">Kompassi ei ole käytössä.</p><svg id="compassDial" viewBox="0 0 320 320" aria-hidden="true"><circle cx="160" cy="160" r="155" fill="white" stroke="#333" stroke-width="2"/><g id="compassRotate"></g><path d="M160 2 L153 14 L167 14 Z" fill="#2563eb"/></svg><div id="compassReading">–</div><div id="compassLive" class="sr-only" aria-live="polite" aria-atomic="true"></div><p id="compassTargetInfo"></p><button class="btn btn-red" id="compassStopTarget" hidden>Lopeta suunnanhaku</button><p class="hint">Pidä puhelin vaakatasossa. Kompassi voi häiriintyä metallista ja magneeteista. Älä käytä yksin ajoradan ylitykseen.</p>`;
-const cpSettings=document.createElement('div');cpSettings.className='save-form';cpSettings.innerHTML=`<label for="compassMode">Suunnanmääritystapa</label><select id="compassMode"><option value="gps">GPS</option><option value="compass">Kompassi</option><option value="auto">Automaattinen</option></select><label for="compassDeclination">Magneettisen erannon korjaus asteina (vain magneettiselle suunnalle)</label><input id="compassDeclination" type="number" min="-180" max="180" step="0.1" value="0"><p class="hint">Positiivinen arvo itään. Tarkista paikallinen eranto. GPS-suuntatieto on maantieteellinen.</p>`;cpGet('mdNotificationsPanel').querySelector('.view-inner').prepend(cpSettings);
-for(const id of ['compassMode','compassDeclination']){const el=cpGet(id);try{const v=localStorage.getItem(id);if(v!==null)el.value=v;}catch(e){}el.addEventListener('change',()=>{try{localStorage.setItem(id,el.value);}catch(e){}cpSync(true);});}
+const cpSettings=document.createElement('div');cpSettings.className='save-form';cpSettings.innerHTML=`<label for="compassMode">Suunnanmääritystapa</label><select id="compassMode"><option value="gps">GPS -liikkumissuunta</option><option value="compass">Kompassi</option><option value="auto" selected>Automaattinen</option><option value="both">Liikkumissuunta ja kompassi</option></select><label for="compassDeclination">Magneettisen erannon korjaus asteina (vain magneettiselle suunnalle)</label><input id="compassDeclination" type="number" min="-180" max="180" step="0.1" value="0"><p class="hint">Positiivinen arvo itään. Tarkista paikallinen eranto. GPS-suuntatieto on maantieteellinen.</p>`;cpGet('mdNotificationsPanel').querySelector('.view-inner').prepend(cpSettings);
+for(const id of ['compassMode','compassDeclination']){const el=cpGet(id);try{const v=localStorage.getItem(id==='compassMode'?'compassModeV2':id);if(v!==null)el.value=v;}catch(e){}el.addEventListener('change',()=>{try{localStorage.setItem(id==='compassMode'?'compassModeV2':id,el.value);}catch(e){}cpSync(true);});}
+
+const settingsInner=cpGet('mdNotificationsPanel').querySelector('.view-inner');
+const oldDir=settingsInner.querySelector('[aria-label="Suuntaohjeiden tapa"]');if(oldDir)oldDir.remove();
+const cat=cpGet('mdOwnPlacesCb').closest('.check-group');
+const heading=(t)=>{const h=document.createElement('h2');h.textContent=t;h.style.fontSize='1rem';return h;};
+for(const hint of settingsInner.querySelectorAll('.hint'))if(hint.textContent.startsWith('Valinta määrää'))hint.remove();
+const formats=document.createElement('div');formats.className='check-group';formats.setAttribute('role','group');formats.setAttribute('aria-label','Suunnan ilmoittamistapa');
+for(const [id,label,def] of [['dirCardinal','Ilmansuunta',true],['dirRelative','Suhteellinen suunta',true],['dirClock','Kellotaulusuunta',false],['dirDegrees','Maantieteellinen asteluku',false]]){const l=document.createElement('label');l.className='check-row';const c=document.createElement('input');c.type='checkbox';c.id=id;c.checked=def;try{const v=localStorage.getItem(id);if(v!==null)c.checked=v==='true';}catch(e){}const span=document.createElement('span');span.textContent=label;l.append(c,span);formats.append(l);c.onchange=()=>{try{localStorage.setItem(id,String(c.checked));}catch(e){}cpSync(true);};}
+cpSettings.after(heading('Suunnan ilmoittamistapa'),formats);cat.before(heading('Automaattiset puhe-ilmoitukset'));
+const compSettings=document.createElement('div');compSettings.className='save-form';compSettings.append(heading('Kompassiasetukset'));const dec=cpGet('compassDeclination');compSettings.append(dec.previousElementSibling,dec,dec.nextElementSibling);const toneLabel=document.createElement('label');toneLabel.className='check-row';toneLabel.innerHTML='<input type="checkbox" id="cpPoleSounds" checked><span>Kompassin merkkiäänet</span>';compSettings.append(toneLabel);cat.after(compSettings);const tone=cpGet('cpPoleSounds');try{tone.checked=localStorage.getItem('cpPoleSounds')!=='false';}catch(e){}tone.onchange=()=>{try{localStorage.setItem('cpPoleSounds',String(tone.checked));}catch(e){}};
+const speech=document.createElement('div');speech.className='check-group';speech.append(cpGet('talkBackMode').closest('label'));compSettings.after(heading('Puhe ja saavutettavuus'),speech);
+
 const cpSvg=cpGet('compassRotate');let cpMarkup='';for(let a=0;a<360;a+=5){const r=a*Math.PI/180;const len=a%30===0?13:a%10===0?8:4;cpMarkup+=`<line x1="${160+Math.sin(r)*150}" y1="${160-Math.cos(r)*150}" x2="${160+Math.sin(r)*(150-len)}" y2="${160-Math.cos(r)*(150-len)}" stroke="#333"/>`;if(a%15===0)cpMarkup+=`<text x="${160+Math.sin(r)*121}" y="${164-Math.cos(r)*121}" text-anchor="middle" font-size="11" fill="#111">${a}</text>`;}cpSvg.innerHTML=cpMarkup+'<path d="M160 52 L147 160 L173 160 Z" fill="#d71920"/><path d="M160 268 L147 160 L173 160 Z" fill="#111"/><circle cx="160" cy="160" r="5" fill="#777"/>';
 function cpSelect(i,gesture=false){compassTab=i;cpPages.forEach((p,j)=>{p.hidden=i!==j;const b=cpGet('appTab'+j);b.setAttribute('aria-selected',String(i===j));b.tabIndex=i===j?0:-1;});compassLastSpoken=null;compassPole=null;if(i!==2){cpGet('compassLive').textContent='';compassTarget=null;cpGet('compassStopTarget').hidden=true;cpGet('compassTargetInfo').textContent='';}cpSync(gesture);}
-function cpNeeded(){return !document.hidden&&(compassTab===2||((mdState.running||mdState.simulationMode)&&cpMode()!=='gps'));}
+function cpNeeded(){return !document.hidden&&(compassTab===2||((mdState.running||mdState.simulationMode)&&cpMode()!=='gps'&&(cpChecked('dirRelative',true)||cpChecked('dirClock'))));}
 function cpEvent(e){let h=null;if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0){if(Number.isFinite(e.webkitCompassAccuracy)&&e.webkitCompassAccuracy<0)return;h=e.webkitCompassHeading+Number(cpGet('compassDeclination').value||0);}else if((e.absolute===true||e.type==='deviceorientationabsolute')&&Number.isFinite(e.alpha)){h=360-e.alpha;}if(h!==null){compassRaw=cpNorm(h);compassTime=Date.now();}}
 async function cpSync(gesture=false){if(!cpNeeded()){if(compassListening){window.removeEventListener('deviceorientation',cpEvent);window.removeEventListener('deviceorientationabsolute',cpEvent);compassListening=false;}compassTime=0;compassRaw=compassHeading=null;return;}if(compassListening||compassPending)return;const D=window.DeviceOrientationEvent;if(!D){cpGet('compassStatus').textContent='Laite ei tue kompassirajapintaa.';return;}if(typeof D.requestPermission==='function'&&!compassPermission){if(!gesture)return;compassPending=true;try{compassPermission=(await D.requestPermission())==='granted';}catch(e){compassPermission=false;}finally{compassPending=false;}if(!compassPermission){cpGet('compassStatus').textContent='Kompassin käyttöoikeutta ei myönnetty.';return;}}if(!cpNeeded())return;window.addEventListener('deviceorientation',cpEvent);window.addEventListener('deviceorientationabsolute',cpEvent);compassListening=true;cpGet('compassStatus').textContent='Odotetaan kompassitietoa.';}
 function cpTone(freq=750){try{const c=ensureAudio(),o=c.createOscillator(),g=c.createGain();o.frequency.value=freq;g.gain.setValueAtTime(.12,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.12);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.13);}catch(e){}}
 cpGet('compassEnable').onclick=()=>{try{ensureAudio();}catch(e){}cpSync(true);};cpGet('compassStopTarget').onclick=()=>{compassTarget=null;cpGet('compassStopTarget').hidden=true;cpGet('compassTargetInfo').textContent='';};
 async function startCompassTarget(feature,name,nearest){while(mdViewStack.length)mdCloseFullViews();cpSelect(2,true);try{ensureAudio();}catch(e){}compassTarget={feature,name,nearest};cpGet('compassStopTarget').hidden=false;cpGet('compassTargetInfo').textContent='Suunnanhaku: '+name;if(mdState.currentLat==null||mdState.currentLon==null||!mdState.running){try{const p=await mdGetCurrentPosition();if(compassTarget?.feature===feature){compassTarget.lat=p.coords.latitude;compassTarget.lon=p.coords.longitude;}}catch(e){cpGet('compassTargetInfo').textContent='Sijaintia ei saatu. Aloita GPS-seuranta.';}}}
-function cpTick(){cpSync();if(!compassListening||!compassTime||Date.now()-compassTime>5000){compassHeading=null;if(compassTab===2){cpGet('compassReading').textContent='–';if(compassListening)cpGet('compassStatus').textContent='Ei ajantasaista kompassitietoa.';}return;}compassHeading=compassRaw;if(compassTab!==2)return;cpGet('compassStatus').textContent='Kompassi käytössä';const h=compassHeading,q=cpNorm(Math.round(h/5)*5),label=['p','koi','i','kaa','e','lou','l','luo'][Math.floor((h+22.5)/45)%8]+' '+q;cpSvg.setAttribute('transform',`rotate(${-h} 160 160)`);cpGet('compassReading').textContent=label;if(compassLastSpoken===null||Math.abs(cpDelta(compassLastSpoken,h))>=5){cpGet('compassLive').textContent=label;compassLastSpoken=h;}const pole=q===0?'N':q===180?'S':null;if(pole&&pole!==compassPole){cpTone();if(pole==='S')setTimeout(()=>{if(compassTab===2)cpTone();},170);}compassPole=pole;}
+function cpTick(){cpSync();if(!compassListening||!compassTime||Date.now()-compassTime>5000){compassHeading=null;if(compassTab===2){cpGet('compassReading').textContent='–';if(compassListening)cpGet('compassStatus').textContent='Ei ajantasaista kompassitietoa.';}return;}compassHeading=compassRaw;if(compassTab!==2)return;cpGet('compassStatus').textContent='Kompassi käytössä';const h=compassHeading,q=cpNorm(Math.round(h/5)*5),label=['p','koi','i','kaa','e','lou','l','luo'][Math.floor((h+22.5)/45)%8]+' '+q;cpSvg.setAttribute('transform',`rotate(${-h} 160 160)`);cpGet('compassReading').textContent=label;if(compassLastSpoken===null||Math.abs(cpDelta(compassLastSpoken,h))>=5){cpGet('compassLive').textContent=label;compassLastSpoken=h;}const pole=q===0?'N':q===180?'S':null;if(cpChecked('cpPoleSounds',true)&&pole&&pole!==compassPole){cpTone();if(pole==='S')setTimeout(()=>{if(compassTab===2)cpTone();},170);}compassPole=pole;}
 setInterval(cpTick,2000);setInterval(()=>{if(compassTab!==2||!compassTarget||compassHeading===null||Date.now()-compassTime>5000)return;const t=compassTarget,lat=mdState.running?mdState.currentLat:t.lat,lon=mdState.running?mdState.currentLon:t.lon;const n=t.nearest(t.feature,lat,lon);if(!n)return;const d=cpDelta(compassHeading,bearingDeg(lat,lon,n.closestLat,n.closestLon)),a=Math.abs(d);cpGet('compassTargetInfo').textContent=t.name+': '+formatDist(n.distance)+', '+(a<=5?'suoraan edessä':(d>0?'oikealle ':'vasemmalle ')+Math.round(a)+' astetta');const interval=a<=5?150:a<=20?250:a<=45?500:a<=90?1000:1800;if(Date.now()-compassLastTargetTone>=interval){cpTone(a<=5?1000:d>0?850:450);compassLastTargetTone=Date.now();}},100);
-document.addEventListener('visibilitychange',()=>cpSync());cpGet('mdGpsToggle').addEventListener('click',()=>cpSync(true));cpSelect(0);
+document.addEventListener('visibilitychange',()=>cpSync());cpGet('mdGpsToggle').addEventListener('click',()=>{cpAutoGps=false;cpSpeedCandidate=null;cpPrevFix=null;cpSync(true);});cpSelect(0);
 
 </script>
 </body>
