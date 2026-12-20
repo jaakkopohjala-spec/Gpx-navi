@@ -4518,7 +4518,7 @@ document.addEventListener('visibilitychange',()=>{cpSync();cpUpdateLive();});cpG
  path:'Kuvaile puhelimen kameran näkymästä erottuva polku tai kulkukelpoinen ura ja sen suunta suhteessa kameraan (edessä, vasemmalla tai oikealla). Kerro näkyvistä merkittävistä esteistä, kuten kivistä, juurista, puista ja kuopista. Ilmaise epävarmuus. Älä oleta kulkureittiä turvalliseksi. Vastaa lyhyesti suomeksi.',
  obstacles:'Kuvaile näkyvä maasto, suuret esteet ja mahdolliset korkeuserot sekä niiden sijainti suhteessa kameraan. Älä arvaa etäisyyksiä tai esteitä, joita ei näy. Vastaa tiiviisti suomeksi.',
  street:'Kuvaile näkyvät jalkakäytävät, kulku-urat, reunakivet, portaat, työmaat ja esteet sekä niiden sijainti suhteessa kameraan. Älä anna lupaa ylittää ajorataa. Ilmaise epävarmuus. Vastaa suomeksi.',
- scene:'Kuvaile ympäristö ja olennaiset näkyvät yksityiskohdat selkeästi suomeksi. Erota havainnot epävarmoista tulkinnoista.',
+ scene:'Kuvaile ympäristö ja olennaiset näkyvät yksityiskohdat selkeästi suomeksi. Erota havainnot epävarmoista tulkinnoista. Aloita suoraan kuvauksesta ilman otsikkoa tai johdantoa. Käytä tavallista tekstiä ilman Markdown-muotoiluja, lihavointimerkkejä tai tähtimerkkejä.',
  text:'Lue kuvassa näkyvä teksti mahdollisimman tarkasti. Kerro, jos osa tekstistä ei ole luettavissa. Älä täydennä puuttuvaa tekstiä arvaamalla.',
  custom:''
  };
@@ -4658,7 +4658,7 @@ document.addEventListener('visibilitychange',()=>{cpSync();cpUpdateLive();});cpG
      const delay=Math.max(0,3200-(Date.now()-lastSent));
      if(delay)await new Promise(r=>setTimeout(r,delay));
      if(!isCurrent())return false;
-     const text=prompt.value.trim(), promptBytes=new TextEncoder().encode(text).length;
+     const requestPreset=preset.value, text=prompt.value.trim(), promptBytes=new TextEncoder().encode(text).length;
      if(promptBytes>8000)throw new Error('Prompti on liian pitkä.');
      if(!video.videoWidth||!video.videoHeight)throw new Error('Kuva ei ole vielä valmis.');
      const canvas=document.createElement('canvas'), scale=Math.min(1,Number(resolution.value)/Math.max(video.videoWidth,video.videoHeight));
@@ -4678,9 +4678,14 @@ document.addEventListener('visibilitychange',()=>{cpSync();cpUpdateLive();});cpG
      if(!isCurrent())return false;
      if(validUsage(result.usage)){usage=result.usage;renderUsage();}
      if(typeof result.description!=='string'||!result.description.trim())throw new Error('Kuvausta ei saatu.');
-     addDescription(result.description);
+     // Only clean the general scene preset; preserve exact OCR and custom responses.
+     const description=requestPreset==='scene'
+       ? result.description.replace(/\*{2,}/g,'').replace(/^\s*(?:#{1,6}\s*)?Havainnot\s+kuvasta\s*(?::\s*|\r?\n+|$)/i,'').trim()
+       : result.description;
+     if(!description.trim())throw new Error('Kuvausta ei saatu.');
+     addDescription(description);
      if(!liveRun)message('');
-     if(read.checked)speak(result.description);
+     if(read.checked)speak(description);
      return true;
    }catch(e){
      if(g===generation&&activeTab()&&analysisController===c){
