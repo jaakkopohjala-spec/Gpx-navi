@@ -237,23 +237,9 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
 #panel-map > .info-action-row .info-action-btn { min-width:0; width:auto; max-width:9rem; padding:.25rem .45rem; overflow-wrap:anywhere; }
 #panel-map > .btn { min-height:44px; font-size:.85rem; }
 .home-actions #mdGpsToggle, .home-actions #mdOpenLoadBtn { min-height:67px; }
-
-#appPage3 [hidden]{display:none!important}
-#appPage3 h2{font-size:1rem}
-#appPage3 .btn{font-size:.85rem;letter-spacing:0;text-transform:none;padding:.5rem}
-#appPage3 textarea{width:100%;resize:vertical;min-height:110px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);font:inherit;padding:.75rem;line-height:1.4}
-#appPage3 textarea:focus-visible{outline:2px solid var(--blue)}
-#camVideo{width:100%;max-height:230px;object-fit:contain;background:#000;border-radius:var(--radius)}
-#camAnswer{list-style:none;display:flex;flex-direction:column;gap:.45rem;color:var(--text)}
-#camAnswer .info-box{color:var(--text)}
-#camPassword{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);padding:.6rem;font:inherit;width:100%;min-height:44px}
-#camBudget{max-width:none}
-#camActions .btn{min-height:67px;height:67px;font-size:.85rem;padding:.3rem;line-height:1.2;overflow-wrap:anywhere}
-#camSettingsToggle[aria-expanded=true] .arrow{transform:rotate(180deg)}
-@media(max-width:380px){#appTabs button{font-size:.7rem;letter-spacing:0}}
 </style>
 <style>
-.home-actions #mdSaveLocationBtn,.home-actions #mdGpsToggle{height:67px;min-height:67px} .home-actions [hidden]{display:none!important} #mdLoadPanel .view-inner,#mdNotificationsPanel .view-inner{display:flex;flex-direction:column} #appTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:sticky;top:0;z-index:20;background:var(--bg);padding:4px 0} #appTabs button{min-height:48px;font-size:.78rem;padding:3px;overflow-wrap:anywhere} #appTabs [aria-selected=true]{outline:2px solid currentColor;outline-offset:-3px;font-weight:bold} .tab-page[hidden]{display:none!important} .tab-page{display:flex;flex-direction:column;gap:.45rem} #mdLoadPanel,#mdNotificationsPanel{position:static;inset:auto;padding:0;z-index:auto;width:100%;overflow:visible} #mdLoadPanel .view-header,#mdNotificationsPanel .view-header{display:none} #mdSaveLocationBtn{min-height:67px} #compassDial{width:min(100%,340px);align-self:center;background:#fff;border-radius:50%} #compassReading{text-align:center;font-size:1.5rem;font-weight:bold}
+.home-actions #mdSaveLocationBtn,.home-actions #mdGpsToggle{height:67px;min-height:67px} .home-actions [hidden]{display:none!important} #mdLoadPanel .view-inner,#mdNotificationsPanel .view-inner{display:flex;flex-direction:column} #appTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;top:0;z-index:20;background:var(--bg);padding:4px 0} #appTabs button{min-height:48px;font-size:.78rem;padding:3px;overflow-wrap:anywhere} #appTabs [aria-selected=true]{outline:2px solid currentColor;outline-offset:-3px;font-weight:bold} .tab-page[hidden]{display:none!important} .tab-page{display:flex;flex-direction:column;gap:.45rem} #mdLoadPanel,#mdNotificationsPanel{position:static;inset:auto;padding:0;z-index:auto;width:100%;overflow:visible} #mdLoadPanel .view-header,#mdNotificationsPanel .view-header{display:none} #mdSaveLocationBtn{min-height:67px} #compassDial{width:min(100%,340px);align-self:center;background:#fff;border-radius:50%} #compassReading{text-align:center;font-size:1.5rem;font-weight:bold}
 </style></head>
 <body>
 
@@ -305,7 +291,7 @@ body { display:flex; flex-direction:column; min-height:100dvh; }
     <button class="btn btn-blue info-action-btn" id="mdExploreNearestWaterBtn" type="button">Tutki</button>
   </div>
   <div class="info-action-row">
-    <div class="info-box" id="mdFollowStatus" aria-label="Seurattavat kohteet" role="status" aria-live="off">Ei seurattavia kohteita.</div>
+    <div class="info-box" id="mdFollowStatus" role="status" aria-live="off">Ei seurattavia kohteita.</div>
     <button class="btn btn-red info-action-btn" id="mdClearFollowTargetsBtn" type="button">Lopeta seuraaminen</button>
   </div>
 
@@ -1979,7 +1965,7 @@ function mdHideBackgroundFor(visibleEl) {
 
 function mdOpenFullView(el) {
   if (!el) return;
-  cpLiveBox=null;cpLastLive='';
+  cpStopLive();
   // Jos tämä näkymä on jo pinon päällimmäisenä, ei avata sitä uudestaan
   // (estää kaksinkertaisen kerroksen esim. peräkkäisillä klikkauksilla).
   if (mdViewStack.length && mdViewStack[mdViewStack.length - 1].el === el) return;
@@ -4411,10 +4397,10 @@ function compassNavigationHeading(){const gps=mdCurrentMovingBearing(),c=cpFresh
 
 const cpRoot=cpGet('panel-map'), cpTabs=document.createElement('div');cpTabs.id='appTabs';cpTabs.setAttribute('role','tablist');cpTabs.setAttribute('aria-label','Sovelluksen välilehdet');
 cpGet('appTitle').after(cpTabs);
-const cpPages=['Koti','Karttatoiminnot','Kompassi','Kamera','Asetukset'].map((name,i)=>{const b=document.createElement('button');b.className='btn btn-blue';b.id='appTab'+i;b.textContent=name;b.setAttribute('role','tab');b.setAttribute('aria-controls','appPage'+i);cpTabs.append(b);const p=document.createElement('section');p.id='appPage'+i;p.className='tab-page';p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);cpRoot.insertBefore(p,cpGet('mdLoadPanel'));b.onclick=()=>cpSelect(i,true);b.onkeydown=e=>{let n=({ArrowRight:(i+1)%5,ArrowLeft:(i+4)%5,Home:0,End:4})[e.key];if(n!==undefined){e.preventDefault();cpSelect(n,true);cpGet('appTab'+n).focus();}};return p;});
+const cpPages=['Koti','Karttatoiminnot','Kompassi','Asetukset'].map((name,i)=>{const b=document.createElement('button');b.className='btn btn-blue';b.id='appTab'+i;b.textContent=name;b.setAttribute('role','tab');b.setAttribute('aria-controls','appPage'+i);cpTabs.append(b);const p=document.createElement('section');p.id='appPage'+i;p.className='tab-page';p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);cpRoot.insertBefore(p,cpGet('mdLoadPanel'));b.onclick=()=>cpSelect(i,true);b.onkeydown=e=>{let n=({ArrowRight:(i+1)%4,ArrowLeft:(i+3)%4,Home:0,End:3})[e.key];if(n!==undefined){e.preventDefault();cpSelect(n,true);cpGet('appTab'+n).focus();}};return p;});
 for(const el of Array.from(cpRoot.children)){if(el===cpTabs||el.id==='appTitle'||cpPages.includes(el)||el.classList.contains('full-view'))continue;cpPages[0].append(el);}
 for(const id of ['mdOpenLoadBtn','mdNotificationsBtn'])cpGet(id).remove();
-for(const [i,id] of [[1,'mdLoadPanel'],[4,'mdNotificationsPanel']]){const el=cpGet(id);el.classList.remove('full-view');el.style.display='';cpPages[i].append(el);}
+for(const [i,id] of [[1,'mdLoadPanel'],[3,'mdNotificationsPanel']]){const el=cpGet(id);el.classList.remove('full-view');el.style.display='';cpPages[i].append(el);}
 cpPages[2].innerHTML=`<button class="btn btn-green" id="compassEnable">Ota kompassi käyttöön</button><p id="compassStatus">Kompassi ei ole käytössä.</p><svg id="compassDial" viewBox="0 0 320 320" aria-hidden="true"><circle cx="160" cy="160" r="155" fill="white" stroke="#333" stroke-width="2"/><g id="compassRotate"></g><path d="M160 2 L153 14 L167 14 Z" fill="#2563eb"/></svg><div id="compassReading">–</div><div id="compassLive" class="sr-only" aria-live="polite" aria-atomic="true"></div><p id="compassTargetInfo"></p><button class="btn btn-red" id="compassStopTarget" hidden>Lopeta suunnanhaku</button><p class="hint">Pidä puhelin vaakatasossa. Kompassi voi häiriintyä metallista ja magneeteista. Älä käytä yksin ajoradan ylitykseen.</p>`;
 const cpSettings=document.createElement('div');cpSettings.className='save-form';cpSettings.innerHTML=`<label for="compassMode">Suunnanmääritystapa</label><select id="compassMode"><option value="gps">GPS -liikkumissuunta</option><option value="compass">Kompassi</option><option value="auto" selected>Automaattinen</option><option value="both">Liikkumissuunta ja kompassi</option></select><label for="compassDeclination">Magneettisen erannon korjaus asteina (vain magneettiselle suunnalle)</label><input id="compassDeclination" type="number" min="-180" max="180" step="0.1" value="0"><p class="hint">Positiivinen arvo itään. Tarkista paikallinen eranto. GPS-suuntatieto on maantieteellinen.</p>`;cpGet('mdNotificationsPanel').querySelector('.view-inner').prepend(cpSettings);
 for(const id of ['compassMode','compassDeclination']){const el=cpGet(id);try{const v=localStorage.getItem(id==='compassMode'?'compassModeV2':id);if(v!==null)el.value=v;}catch(e){}el.addEventListener('change',()=>{try{localStorage.setItem(id==='compassMode'?'compassModeV2':id,el.value);}catch(e){}cpSync(true);});}
@@ -4431,7 +4417,7 @@ const compSettings=document.createElement('div');compSettings.className='save-fo
 const speech=document.createElement('div');speech.className='check-group';speech.append(cpGet('talkBackMode').closest('label'));compSettings.after(heading('Puhe ja saavutettavuus'),speech);
 
 const cpSvg=cpGet('compassRotate');let cpMarkup='';for(let a=0;a<360;a+=5){const r=a*Math.PI/180;const len=a%30===0?13:a%10===0?8:4;cpMarkup+=`<line x1="${160+Math.sin(r)*150}" y1="${160-Math.cos(r)*150}" x2="${160+Math.sin(r)*(150-len)}" y2="${160-Math.cos(r)*(150-len)}" stroke="#333"/>`;if(a%15===0)cpMarkup+=`<text x="${160+Math.sin(r)*121}" y="${164-Math.cos(r)*121}" text-anchor="middle" font-size="11" fill="#111">${a}</text>`;}cpSvg.innerHTML=cpMarkup+'<path d="M160 52 L147 160 L173 160 Z" fill="#d71920"/><path d="M160 268 L147 160 L173 160 Z" fill="#111"/><circle cx="160" cy="160" r="5" fill="#777"/>';
-function cpSelect(i,gesture=false){if(i!==0){cpLiveBox=null;cpLastLive='';}compassTab=i;cpPages.forEach((p,j)=>{p.hidden=i!==j;const b=cpGet('appTab'+j);b.setAttribute('aria-selected',String(i===j));b.tabIndex=i===j?0:-1;});compassLastSpoken=null;compassPole=null;if(i!==2){cpGet('compassLive').textContent='';compassTarget=null;cpGet('compassStopTarget').hidden=true;cpGet('compassTargetInfo').textContent='';}cpSync(gesture);}
+function cpSelect(i,gesture=false){if(i!==0){cpStopLive();}compassTab=i;cpPages.forEach((p,j)=>{p.hidden=i!==j;const b=cpGet('appTab'+j);b.setAttribute('aria-selected',String(i===j));b.tabIndex=i===j?0:-1;});compassLastSpoken=null;compassPole=null;if(i!==2){cpGet('compassLive').textContent='';compassTarget=null;cpGet('compassStopTarget').hidden=true;cpGet('compassTargetInfo').textContent='';}cpSync(gesture);}
 function cpNeeded(){const mode=cpMode(),relative=cpChecked('dirRelative',true)||cpChecked('dirClock');return !document.hidden&&(compassTab===2||((mdState.running||mdState.simulationMode)&&relative&&(mode==='compass'||mode==='both'||(mode==='auto'&&(!cpAutoGps||mdCurrentMovingBearing()==null)))));}
 function cpEvent(e){let h=null;if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0){if(Number.isFinite(e.webkitCompassAccuracy)&&e.webkitCompassAccuracy<0)return;h=e.webkitCompassHeading+Number(cpGet('compassDeclination').value||0);}else if((e.absolute===true||e.type==='deviceorientationabsolute')&&Number.isFinite(e.alpha)){h=360-e.alpha;}if(h!==null){compassRaw=cpNorm(h);compassTime=Date.now();}}
 async function cpSync(gesture=false){if(!cpNeeded()){if(compassListening){window.removeEventListener('deviceorientation',cpEvent);window.removeEventListener('deviceorientationabsolute',cpEvent);compassListening=false;}compassTime=0;compassRaw=compassHeading=null;return;}if(compassListening||compassPending)return;const D=window.DeviceOrientationEvent;if(!D){cpGet('compassStatus').textContent='Laite ei tue kompassirajapintaa.';return;}if(typeof D.requestPermission==='function'&&!compassPermission){if(!gesture)return;compassPending=true;try{compassPermission=(await D.requestPermission())==='granted';}catch(e){compassPermission=false;}finally{compassPending=false;}if(!compassPermission){cpGet('compassStatus').textContent='Kompassin käyttöoikeutta ei myönnetty.';return;}}if(!cpNeeded())return;window.addEventListener('deviceorientation',cpEvent);window.addEventListener('deviceorientationabsolute',cpEvent);compassListening=true;cpGet('compassStatus').textContent='Odotetaan kompassitietoa.';}
@@ -4452,277 +4438,40 @@ const cpRateBox=document.createElement('div');cpRateBox.className='save-form';
 cpRateBox.innerHTML='<label for="cpRate">Päivitystiheys</label><select id="cpRate"><option value="normal">Normaali</option><option value="precise">Tarkka</option></select><p class="hint">Normaali: GPS 4 s, kompassi 2 s. Tarkka: GPS 2 s, kompassi 1 s.</p>';
 formats.after(cpRateBox);try{if(localStorage.getItem('cpRate')==='precise')cpGet('cpRate').value='precise';}catch(e){}
 cpGet('cpRate').onchange=()=>{try{localStorage.setItem('cpRate',cpGet('cpRate').value);}catch(e){}cpSetRate();};
+// Kotinäkymän tietoruudut: puhu vain aktiivisen ruudun muuttunut sisältö.
 let cpLiveBox=null,cpLastLive='';
 const cpLive=document.createElement('div');cpLive.className='sr-only';cpLive.setAttribute('aria-live','polite');cpLive.setAttribute('aria-atomic','true');document.body.append(cpLive);
-function cpUpdateLive(){if(!cpLiveBox||compassTab!==0||mdViewStack.length||document.hidden){cpLiveBox=null;cpLastLive='';return;}const t=cpLiveBox.textContent;if(t!==cpLastLive){cpLastLive=t;cpSetText(cpLive,t);}}
-for(const id of ['mdRoadStatus','mdWaterStatus','mdFollowStatus']){const b=cpGet(id);b.tabIndex=0;b.setAttribute('aria-atomic','true');b.setAttribute('aria-live','off');b.setAttribute('role','button');
- b.addEventListener('focus',()=>b.setAttribute('aria-live','polite'));b.addEventListener('blur',()=>b.setAttribute('aria-live','off'));
- const toggle=()=>{if(cpLiveBox===b){cpLiveBox=null;cpLastLive='';cpSetText(cpLive,'Live-lukeminen lopetettu.');}else{cpLiveBox=b;cpLastLive='';b.setAttribute('aria-live','off');cpUpdateLive();}};
- b.addEventListener('click',toggle);b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+const cpInfoBoxes=['mdRoadStatus','mdWaterStatus','mdFollowStatus'].map(cpGet);
+function cpStopLive(){cpLiveBox=null;cpLastLive='';cpSetText(cpLive,'');}
+function cpCanLive(){return compassTab===0&&!mdViewStack.length&&!document.hidden;}
+function cpUpdateLive(){
+ if(!cpCanLive()){cpStopLive();return;}
+ if(!cpLiveBox)return;
+ const t=cpLiveBox.textContent;
+ if(t!==cpLastLive){cpLastLive=t;cpSetText(cpLive,t);}
 }
-document.addEventListener('focusin',e=>{if(cpLiveBox&&e.target!==cpLiveBox){cpLiveBox=null;cpLastLive='';}});
+function cpStartLive(b,announce=false){
+ if(!cpCanLive())return;
+ cpStopLive();cpLiveBox=b;cpLastLive=b.textContent;
+ if(announce)cpSetText(cpLive,cpLastLive);
+}
+for(const b of cpInfoBoxes){
+ b.tabIndex=0;b.setAttribute('aria-atomic','true');b.setAttribute('aria-live','off');b.setAttribute('role','button');
+ b.addEventListener('focus',()=>cpStartLive(b));
+ b.addEventListener('blur',()=>{if(cpLiveBox===b)cpStopLive();});
+ // Myös ruudunlukijan aktivointi toimii varakeinona, jos selaimen fokus ei siirry.
+ const toggle=()=>{if(cpLiveBox===b)cpStopLive();else cpStartLive(b,true);};
+ b.addEventListener('click',()=>{if(cpLiveBox!==b)cpStartLive(b,true);else if(document.activeElement!==b)toggle();});
+ b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+ new MutationObserver(cpUpdateLive).observe(b,{childList:true,characterData:true,subtree:true});
+}
+document.addEventListener('focusin',e=>{if(cpLiveBox&&e.target!==cpLiveBox)cpStopLive();});
 const cpLastPositionHandler=mdHandlePosition;
 mdHandlePosition=function(pos){if(Date.now()-mdState.lastPositionUpdate<MD_UPDATE_INTERVAL_MS)return;cpLastPositionHandler(pos);
  if(cpGet('mdGpxPanel').style.display!=='none'){const lat=mdState.currentLat,lon=mdState.currentLon;for(const row of cpGet('mdGpxList').querySelectorAll('.place-item')){const r=row._cpFeature;if(!r)continue;const n=mdNearestFeature([r],lat,lon);if(n)cpBindRow(row,row.querySelector('.place-item-dist'),r.name,formatDist(n.distance),bearingDeg(lat,lon,n.closestLat,n.closestLon));}}
  cpUpdateLive();};
 cpSetRate();
 document.addEventListener('visibilitychange',()=>{cpSync();cpUpdateLive();});cpGet('mdGpsToggle').addEventListener('click',()=>{cpAutoGps=false;cpSpeedCandidate=null;cpSpeedCount=0;cpPrevFix=null;cpSync(true);});cpSelect(0);
-
-</script>
-<script>
-/* Camera AI: only authenticated HTTPS requests to the private Louhi gateway. */
-(function cameraPreview(){
- const panel=cpPages[3], get=id=>document.getElementById(id);
- panel.innerHTML=`
- <div class="home-actions" id="camActions">
-   <button type="button" class="btn btn-green" id="camShot" disabled>Ota kuva ja analysoi</button>
-   <button type="button" class="btn btn-blue" id="camLive" disabled>Aloita livetila</button>
- </div>
- <div class="save-form" id="camLogin">
-   <div class="field"><label for="camPassword">Kameran salasana</label><input id="camPassword" type="password" autocomplete="off" maxlength="256"></div>
-   <button type="button" class="btn btn-blue" id="camLoginBtn">Kirjaudu kameraan</button>
- </div>
- <div class="save-form">
-   <div class="field"><label for="camPreset">Käyttötilanne</label>
-   <select id="camPreset">
-      <option value="path">Polku ja kulkukelpoinen ura</option>
-      <option value="obstacles">Esteet ja maasto</option>
-      <option value="street">Katu ja jalkakäytävä</option>
-      <option value="scene">Ympäristön yleiskuvaus</option>
-      <option value="text">Tekstin lukeminen</option>
-      <option value="custom">Oma prompti</option>
-   </select></div>
-   <div class="field"><label for="camPrompt">Prompti</label>
-   <textarea id="camPrompt" rows="4" maxlength="4000" spellcheck="false"></textarea></div>
-   <button type="button" class="btn btn-blue" id="camResetPrompt">Palauta oletusprompti</button>
- </div>
- <section class="save-form" aria-labelledby="camAnswerTitle">
-   <h2 id="camAnswerTitle">Kuvaus</h2>
-   <div id="camEmpty" class="info-box">Ei vielä kuvausta.</div>
-   <ul id="camAnswer" aria-label="Viimeisimmät kuvaukset" hidden></ul>
- </section>
- <button type="button" class="collapsible-btn" id="camSettingsToggle" aria-expanded="false" aria-controls="camSettings">Kamera-asetukset <span class="arrow" aria-hidden="true">▾</span></button>
- <div class="save-form" id="camSettings" role="group" aria-labelledby="camSettingsToggle" hidden>
-   <div class="field"><label for="camInterval">Livetilan kuvausväli</label>
-   <select id="camInterval"><option value="3">3 sekuntia</option><option value="5" selected>5 sekuntia</option><option value="10">10 sekuntia</option><option value="15">15 sekuntia</option></select></div>
-   <div class="field"><label for="camResolution">Kuvan tarkkuus (pisin sivu)</label>
-   <select id="camResolution"><option value="512">512 pikseliä</option><option value="768" selected>768 pikseliä</option><option value="1024">1024 pikseliä</option></select></div>
-   <label class="check-row"><input type="checkbox" id="camRead" checked><span>Puhu kuvaukset automaattisesti</span></label>
-   <div class="field"><label for="camBudget">Oma kuukausiraja (USD)</label><input type="number" id="camBudget" min="0" max="20" step="0.5" value="20"></div>
-   <div id="camUsage" class="info-box" aria-label="Kameran käyttötilanne">Ei käyttötietoja.</div>
-   <button type="button" class="btn btn-blue" id="camLogout" hidden>Kirjaudu ulos kamerasta</button>
- </div>
- <div id="camStatus" class="status-banner" role="status" aria-atomic="true" hidden></div>
- <video id="camVideo" autoplay muted playsinline aria-hidden="true" hidden></video>`;
- const prompts={
- path:'Kuvaile puhelimen kameran näkymästä erottuva polku tai kulkukelpoinen ura ja sen suunta suhteessa kameraan (edessä, vasemmalla tai oikealla). Kerro näkyvistä merkittävistä esteistä, kuten kivistä, juurista, puista ja kuopista. Ilmaise epävarmuus. Älä oleta kulkureittiä turvalliseksi. Vastaa lyhyesti suomeksi.',
- obstacles:'Kuvaile näkyvä maasto, suuret esteet ja mahdolliset korkeuserot sekä niiden sijainti suhteessa kameraan. Älä arvaa etäisyyksiä tai esteitä, joita ei näy. Vastaa tiiviisti suomeksi.',
- street:'Kuvaile näkyvät jalkakäytävät, kulku-urat, reunakivet, portaat, työmaat ja esteet sekä niiden sijainti suhteessa kameraan. Älä anna lupaa ylittää ajorataa. Ilmaise epävarmuus. Vastaa suomeksi.',
- scene:'Kuvaile ympäristö ja olennaiset näkyvät yksityiskohdat selkeästi suomeksi. Erota havainnot epävarmoista tulkinnoista. Aloita suoraan kuvauksesta ilman otsikkoa tai johdantoa. Käytä tavallista tekstiä ilman Markdown-muotoiluja, lihavointimerkkejä tai tähtimerkkejä.',
- text:'Lue kuvassa näkyvä teksti mahdollisimman tarkasti. Kerro, jos osa tekstistä ei ole luettavissa. Älä täydennä puuttuvaa tekstiä arvaamalla.',
- custom:''
- };
- const API='https://nav.lakipohjala.fi/api.php', ORIGIN='https://jaakkopohjala-spec.github.io';
- const video=get('camVideo'), shot=get('camShot'), live=get('camLive'), status=get('camStatus'), answer=get('camAnswer'), empty=get('camEmpty'), preset=get('camPreset'), prompt=get('camPrompt'), interval=get('camInterval'), resolution=get('camResolution'), read=get('camRead'), reset=get('camResetPrompt');
- const login=get('camLogin'), password=get('camPassword'), loginBtn=get('camLoginBtn'), logout=get('camLogout'), budget=get('camBudget'), usageBox=get('camUsage');
- let stream=null, mode='off', generation=0, liveRun=false, pending=false, timer=null, authToken='', authenticated=false, authBusy=false, authController=null, analysisController=null, usage=null, lastSent=0, liveSerial=0;
- const settingsToggle=get('camSettingsToggle'), settingsPanel=get('camSettings');
- settingsToggle.onclick=()=>{
-   const expanded=settingsToggle.getAttribute('aria-expanded')!=='true';
-   settingsToggle.setAttribute('aria-expanded',String(expanded));
-   settingsPanel.hidden=!expanded;
- };
- const settings={camPreset:preset,camInterval:interval,camResolution:resolution,camRead:read};
- for(const [key,el] of Object.entries(settings)){
-   try{const v=localStorage.getItem('cameraUI.'+key);if(v!==null){if(el.type==='checkbox')el.checked=v==='true';else if(Array.from(el.options).some(o=>o.value===v))el.value=v;}}catch(e){}
-   el.addEventListener('change',()=>{try{localStorage.setItem('cameraUI.'+key,el.type==='checkbox'?String(el.checked):el.value);}catch(e){}});
- }
- try{const v=localStorage.getItem('cameraUI.budget');if(v!==null&&Number.isFinite(Number(v)))budget.value=String(Math.min(20,Math.max(0,Number(v))));}catch(e){}
- function localLimit(){return budget.value.trim()===''?20:Math.min(20,Math.max(0,Number(budget.value)||0));}
- budget.addEventListener('change',()=>{budget.value=String(localLimit());try{localStorage.setItem('cameraUI.budget',budget.value);}catch(e){}renderUsage();update();});
- let customPrompt='';
- prompt.value=prompts[preset.value];
- preset.addEventListener('change',()=>{prompt.value=preset.value==='custom'?customPrompt:prompts[preset.value]; reset.disabled=preset.value==='custom'; update();});
- prompt.addEventListener('input',()=>{if(preset.value==='custom')customPrompt=prompt.value;update();});
- reset.onclick=()=>{prompt.value=prompts[preset.value];update();};
- reset.disabled=preset.value==='custom';
- function message(t,state='idle'){status.dataset.state=state;status.hidden=!t;status.textContent=t;}
- function activeTab(){return compassTab===3&&!document.hidden;}
- function active(){return mode==='camera'&&authenticated;}
- function renderUsage(){
-   if(!usage){usageBox.textContent='Ei käyttötietoja.';return;}
-   const num=n=>new Intl.NumberFormat('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
-   const max=Math.min(Number(usage.budget_usd),localLimit());
-   usageBox.textContent='Analyysejä tässä kuussa '+usage.monthly+' / '+usage.monthly_limit+'. Tänään '+usage.daily+' / '+usage.daily_limit+'. Arvioidut kulut '+num(usage.spent_usd)+' USD. Jäljellä '+num(Math.max(0,max-usage.spent_usd))+' USD.';
- }
- function localAllows(){return !!usage&&Number(usage.spent_usd)<Math.min(localLimit(),Number(usage.budget_usd))&&usage.monthly<usage.monthly_limit&&usage.daily<usage.daily_limit;}
- function update(){
-   login.hidden=authenticated;
-   loginBtn.disabled=authBusy||!password.value;logout.hidden=!authenticated;
-   shot.disabled=!active()||pending||liveRun||!prompt.value.trim()||!localAllows();
-   live.disabled=!liveRun&&(!active()||pending||!prompt.value.trim()||!localAllows());
-   live.textContent=liveRun?'Lopeta livetila':'Aloita livetila';
-   live.className='btn '+(liveRun?'btn-red':'btn-blue');
- }
- async function request(obj,token,controller){
-   const timeout=setTimeout(()=>controller.abort(),45000);
-   try{
-     const response=await fetch(API,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json','X-Nav-Token':token},body:JSON.stringify(obj),signal:controller.signal});
-     let result;try{result=await response.json();}catch(e){throw new Error('Rajapinnan vastausta ei voitu lukea. HTTP '+response.status+'.');}
-     if(!response.ok){const e=new Error(typeof result.error==='string'?result.error:'Rajapintavirhe '+response.status);e.http=response.status;throw e;}
-     return result;
-   }finally{clearTimeout(timeout);}
- }
- function validUsage(v){return v&&['monthly','daily','monthly_limit','daily_limit','spent_usd','budget_usd'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&v[k]>=0);}
- async function authorize(token){
-   if(authBusy||!activeTab())return;
-   if(window.location.origin!==ORIGIN){message('Avaa sovellus sen GitHub Pages -osoitteessa.','error');return;}
-   if(token.length<24){message('Salasana on liian lyhyt.','error');return;}
-   authBusy=true;authenticated=false;const c=new AbortController();authController=c;update();
-   message('Tarkistetaan kirjautumista.');
-   try{
-     const result=await request({action:'usage'},token,c);
-     if(!activeTab()||authController!==c)return;
-     if(!validUsage(result.usage))throw new Error('Käyttötietoja ei saatu.');
-     authToken=token;authenticated=true;usage=result.usage;password.value='';renderUsage();
-     message(localAllows()?'Kirjautuminen onnistui.':'Kameran käyttöraja saavutettu.',localAllows()?'running':'error');
-   }catch(e){
-     if(authController!==c||!activeTab())return;
-     if(e.http===401)authToken='';
-     authenticated=false;usage=null;renderUsage();
-     message(e.name==='AbortError'?'Yhteyden aikakatkaisu.':e.message||'Kirjautuminen epäonnistui.','error');
-   }finally{
-     if(authController===c){authController=null;authBusy=false;update();}
-   }
- }
- password.addEventListener('input',update);
- password.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!loginBtn.disabled)authorize(password.value);}});
- loginBtn.onclick=()=>authorize(password.value);
- logout.onclick=()=>{
-   stopLive(true);if(authController)authController.abort();authController=null;authBusy=false;
-   authToken='';authenticated=false;usage=null;password.value='';renderUsage();update();message('Kirjauduttu ulos kamerasta.');
- };
- function stopLive(cancel=false){
-   liveRun=false;liveSerial++;clearTimeout(timer);timer=null;
-   if(cancel&&analysisController){analysisController.abort();analysisController=null;pending=false;}
-   update();
- }
- function stop(){
-   generation++;stopLive(true);pending=false;mode='off';
-   if(authController)authController.abort();authController=null;authBusy=false;authenticated=false;
-   if(stream){for(const track of stream.getTracks())track.stop();stream=null;}
-   video.pause();video.srcObject=null;video.hidden=true;
-   message('');update();
- }
- function cameraFailure(t){
-   stopLive(true);mode='off';
-   if(stream){for(const track of stream.getTracks())track.stop();stream=null;}
-   video.pause();video.srcObject=null;video.hidden=true;
-   if(activeTab())message(t,'error');update();
- }
- async function start(){
-   if(!activeTab()||mode==='camera'||mode==='opening')return;
-   const g=++generation;
-   if(authToken&&!authenticated)authorize(authToken);
-   if(!navigator.mediaDevices?.getUserMedia){cameraFailure('Kamera ei ole käytettävissä.');return;}
-   mode='opening';update();
-   try{
-     const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
-     if(g!==generation||!activeTab()){acquired.getTracks().forEach(t=>t.stop());return;}
-     stream=acquired;video.srcObject=stream;video.hidden=false;await video.play();
-     if(g!==generation||!activeTab())return;
-     mode='camera';
-     acquired.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===acquired)cameraFailure('Kamerayhteys katkesi.');}));
-     update();
-   }catch(e){
-     if(g!==generation)return;
-     cameraFailure(e.name==='NotAllowedError'?'Kameralupaa ei myönnetty.':'Kameraa ei saatu avattua.');
-   }
- }
- function speak(t){if(activeTab())announce(t);}
- function addDescription(t){
-   const item=document.createElement('li');
-   item.className='info-box';
-   item.textContent=t;
-   answer.prepend(item);
-   while(answer.children.length>3)answer.lastElementChild.remove();
-   empty.hidden=true;answer.hidden=false;
- }
- async function analyze(){
-   if(!active()||pending||!activeTab()||!prompt.value.trim())return false;
-   if(!localAllows()){message('Kameran käyttöraja saavutettu.','error');return false;}
-   const g=generation,c=new AbortController();analysisController=c;
-   pending=true;update();if(!liveRun)message('Käsitellään kuvaa.','running');
-   const isCurrent=()=>g===generation&&activeTab()&&analysisController===c&&!c.signal.aborted;
-   try{
-     const delay=Math.max(0,3200-(Date.now()-lastSent));
-     if(delay)await new Promise(r=>setTimeout(r,delay));
-     if(!isCurrent())return false;
-     const requestPreset=preset.value, text=prompt.value.trim(), promptBytes=new TextEncoder().encode(text).length;
-     if(promptBytes>8000)throw new Error('Prompti on liian pitkä.');
-     if(!video.videoWidth||!video.videoHeight)throw new Error('Kuva ei ole vielä valmis.');
-     const canvas=document.createElement('canvas'), scale=Math.min(1,Number(resolution.value)/Math.max(video.videoWidth,video.videoHeight));
-     canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
-     const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Kuvan muodostaminen epäonnistui.');
-     ctx.drawImage(video,0,0,canvas.width,canvas.height);
-     // Reserve the same conservative amount as the server before the local limit.
-     const reserve=Math.ceil((promptBytes+2500+Math.ceil(Math.ceil(canvas.width/32)*Math.ceil(canvas.height/32)*1.2))*0.75+150*4.5)/1000000;
-     if(usage.spent_usd+reserve>Math.min(localLimit(),usage.budget_usd)){canvas.width=canvas.height=1;throw new Error('Kuukausibudjetin raja saavutettu.');}
-     let image=canvas.toDataURL('image/jpeg',0.75);
-     if(image.length>1400000)image=canvas.toDataURL('image/jpeg',0.5);
-     canvas.width=canvas.height=1;
-     if(!image.startsWith('data:image/jpeg;base64,')||image.length>1400000)throw new Error('Kuva on liian suuri.');
-     if(!isCurrent())return false;
-     lastSent=Date.now();
-     const result=await request({action:'analyze',prompt:text,image},authToken,c);
-     if(!isCurrent())return false;
-     if(validUsage(result.usage)){usage=result.usage;renderUsage();}
-     if(typeof result.description!=='string'||!result.description.trim())throw new Error('Kuvausta ei saatu.');
-     // Only clean the general scene preset; preserve exact OCR and custom responses.
-     const description=requestPreset==='scene'
-       ? result.description.replace(/\*{2,}/g,'').replace(/^\s*(?:#{1,6}\s*)?Havainnot\s+kuvasta\s*(?::\s*|\r?\n+|$)/i,'').trim()
-       : result.description;
-     if(!description.trim())throw new Error('Kuvausta ei saatu.');
-     addDescription(description);
-     if(!liveRun)message('');
-     if(read.checked)speak(description);
-     return true;
-   }catch(e){
-     if(g===generation&&activeTab()&&analysisController===c){
-       stopLive();if(e.http===401){authenticated=false;authToken='';usage=null;renderUsage();}
-       message(e.name==='AbortError'?'Yhteyden aikakatkaisu.':e.message||'Analyysi epäonnistui.','error');
-     }
-     return false;
-   }finally{
-     if(analysisController===c){analysisController=null;pending=false;update();}
-   }
- }
- shot.onclick=()=>analyze();
- async function runLive(){
-   if(!liveRun||!activeTab())return;
-   const g=generation,cycle=liveSerial,started=Date.now();
-   if(!prompt.value.trim()||!localAllows()){stopLive();message('Livetila lopetettu: prompti tai käyttöbudjetti puuttuu.','error');return;}
-   const ok=await analyze();
-   if(!ok){if(g===generation&&cycle===liveSerial&&liveRun)stopLive();return;}
-   if(liveRun&&g===generation&&cycle===liveSerial&&activeTab())timer=setTimeout(runLive,Math.max(100,Math.max(3200,Number(interval.value)*1000)-(Date.now()-started)));
- }
- live.onclick=()=>{
-   if(liveRun){stopLive(true);message('Livetila lopetettu.');return;}
-   if(!active()||pending||!localAllows())return;
-   liveRun=true;message('');update();runLive();
- };
- const oldSelect=cpSelect;
- cpSelect=function(i,gesture=false){
-   const before=compassTab;
-   if(i!==3&&before===3)stop();
-   oldSelect(i,gesture);
-   if(i===3&&before!==3)start();
- };
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else if(activeTab())start();});
- window.addEventListener('pagehide',()=>stop());
- window.addEventListener('pageshow',e=>{if(e.persisted&&activeTab())start();});
- update();
-})();
 
 </script>
 </body>
