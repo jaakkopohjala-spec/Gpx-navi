@@ -1,0 +1,673 @@
+name: Build GPX Navi iOS test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ios-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Compile device app and package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Payload/Navi.app
+          cat > Navi.swift <<'END_Navi_swift'
+          import UIKit
+          import WebKit
+          import CoreLocation
+          import AVFoundation
+          
+          private let host = "nav.lakipohjala.fi"
+          private let appURL = URL(string: "https://nav.lakipohjala.fi/")!
+          
+          struct Settings: Decodable {
+              let flags: [String: Bool]
+              let mode: String
+              let interval: Double
+              let rate: Double
+              let cardinal: Bool
+              let relative: Bool
+              let clock: Bool
+              let degrees: Bool
+              let declination: Double
+              let precise: Bool
+          }
+          struct Feature: Decodable {
+              let id: String
+              let group: String
+              let name: String
+              let coords: [[Double]]
+              let closed: Bool
+              let followed: Bool
+          }
+          struct Snapshot: Decodable {
+              let lat: Double
+              let lon: Double
+              let radius: Double
+              let limited: Bool
+              let settings: Settings
+              let features: [Feature]
+          }
+          struct Nearest {
+              let feature: Feature
+              let distance: Double
+              let bearing: Double
+          }
+          
+          private func normalized(_ d: Double) -> Double { (d.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
+          private func bearingText(_ b: Double, _ config: Settings, _ gps: Double?, _ compass: Double?) -> String {
+              let direction = ["pohjoiseen","koilliseen","itään","kaakkoon","etelään","lounaaseen","länteen","luoteeseen"]
+              let relative = ["edessä","etuoikealla","oikealla","takaoikealla","takana","takavasemmalla","vasemmalla","etuvasemmalla"]
+              var result = [String]()
+              if config.cardinal { result.append(direction[Int((normalized(b)/45).rounded()) % 8]) }
+              func add(_ heading: Double?, _ prefix: String = "") {
+                  guard let h = heading else { return }
+                  let d = normalized(b-h)
+                  var parts = [String]()
+                  if config.relative { parts.append(relative[Int((d/45).rounded()) % 8]) }
+                  if config.clock {
+                      let hour = Int((d/30).rounded()) % 12
+                      parts.append("kello \(hour == 0 ? 12 : hour)")
+                  }
+                  if !parts.isEmpty { result.append(prefix+parts.joined(separator: ", ")) }
+              }
+              switch config.mode {
+              case "gps": add(gps)
+              case "compass": add(compass)
+              case "both": add(gps,"liikesuuntaan "); add(compass,"kompassiin ")
+              default: add(gps ?? compass)
+              }
+              if config.degrees { result.append("\(Int(normalized(b).rounded()) % 360) astetta") }
+              return result.joined(separator: ", ")
+          }
+          private func nearest(_ f: Feature, _ location: CLLocation) -> Nearest? {
+              let lat = location.coordinate.latitude
+              let lon = location.coordinate.longitude
+              let mx = 111195 * cos(lat * .pi / 180)
+              let my = 111195.0
+              var prev: (Double, Double)?
+              var first: (Double, Double)?
+              var best = Double.infinity, bestX = 0.0, bestY = 0.0
+              var inside = false
+              func segment(_ a: (Double,Double), _ b: (Double,Double)) {
+                  let dx=b.0-a.0, dy=b.1-a.1
+                  let l2=dx*dx+dy*dy
+                  let t=l2 > 0 ? max(0,min(1,-(a.0*dx+a.1*dy)/l2)) : 0
+                  let x=a.0+t*dx, y=a.1+t*dy
+                  let d=hypot(x,y)
+                  if d<best { best=d;bestX=x;bestY=y }
+                  if f.closed && (a.1>0) != (b.1>0) && a.0+(b.0-a.0)*(-a.1)/(b.1-a.1)>0 { inside.toggle() }
+              }
+              for p in f.coords {
+                  guard p.count == 2, p[0].isFinite, p[1].isFinite, abs(p[0])<=90, abs(p[1])<=180 else { continue }
+                  let a=((p[1]-lon)*mx,(p[0]-lat)*my)
+                  if first == nil { first=a }
+                  if let old=prev { segment(old,a) }
+                  else { best=hypot(a.0,a.1);bestX=a.0;bestY=a.1 }
+                  prev=a
+              }
+              if f.closed,let a=prev,let b=first { segment(a,b) }
+              guard best.isFinite else { return nil }
+              return Nearest(feature:f,distance:inside ? 0 : best,bearing:normalized(atan2(bestX,bestY)*180 / .pi))
+          }
+          
+          @main
+          final class AppDelegate: UIResponder, UIApplicationDelegate, CLLocationManagerDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate, WKDownloadDelegate {
+              var window: UIWindow?
+              private var web: WKWebView!
+              private let manager=CLLocationManager()
+              private var watches=Set<Int>()
+              private var singles=Set<Int>()
+              private var lastLocation: CLLocation?
+              private var compass: CLHeading?
+              private var config: Snapshot?
+              private var foregroundHeading=false
+              private var headingRunning=false
+              private var lastCycle=Date.distantPast
+              private var lastEvaluation=Date.distantPast
+              private var roadState: Bool?
+              private var gpxState: Bool?
+              private var proximity=[String:Int]()
+              private var warnedCoverage=false
+              private var warnedAccuracy=false
+              private var firstBackground=true
+              private var speaker=AVSpeechSynthesizer()
+              private var tone: AVAudioPlayer?
+              private var downloads=[ObjectIdentifier:URL]()
+              private var didLoad=false
+          
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey:Any]?) -> Bool {
+                  manager.delegate=self
+                  manager.desiredAccuracy=kCLLocationAccuracyBest
+                  manager.distanceFilter=kCLDistanceFilterNone
+                  manager.headingFilter=1
+                  manager.activityType = .otherNavigation
+                  manager.pausesLocationUpdatesAutomatically=false
+                  manager.showsBackgroundLocationIndicator=true
+                  speaker.delegate=self
+          
+                  let cfg=WKWebViewConfiguration()
+                  cfg.websiteDataStore = .default()
+                  cfg.allowsInlineMediaPlayback=true
+                  cfg.userContentController.add(self,name:"navi")
+                  if let url=Bundle.main.url(forResource:"bridge",withExtension:"js"), let js=try? String(contentsOf:url,encoding:.utf8) {
+                      cfg.userContentController.addUserScript(WKUserScript(source:js,injectionTime:.atDocumentStart,forMainFrameOnly:true))
+                  }
+                  web=WKWebView(frame:.zero,configuration:cfg)
+                  web.navigationDelegate=self
+                  web.uiDelegate=self
+                  web.allowsBackForwardNavigationGestures=false
+                  let vc=UIViewController()
+                  vc.view.backgroundColor = .systemBackground
+                  web.translatesAutoresizingMaskIntoConstraints=false
+                  vc.view.addSubview(web)
+                  NSLayoutConstraint.activate([
+                      web.topAnchor.constraint(equalTo:vc.view.safeAreaLayoutGuide.topAnchor),
+                      web.bottomAnchor.constraint(equalTo:vc.view.safeAreaLayoutGuide.bottomAnchor),
+                      web.leadingAnchor.constraint(equalTo:vc.view.leadingAnchor),
+                      web.trailingAnchor.constraint(equalTo:vc.view.trailingAnchor)
+                  ])
+                  window=UIWindow(frame:UIScreen.main.bounds)
+                  window?.rootViewController=vc
+                  window?.makeKeyAndVisible()
+                  web.load(URLRequest(url:appURL,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:45))
+                  return true
+              }
+              private var background: Bool { UIApplication.shared.applicationState == .background }
+              private var allowed: Bool { manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways }
+              private func refreshLocation() {
+                  let needed = !watches.isEmpty || !singles.isEmpty
+                  if !needed {
+                      manager.stopUpdatingLocation()
+                      manager.allowsBackgroundLocationUpdates=false
+                  } else if manager.authorizationStatus == .notDetermined {
+                      if !background { manager.requestWhenInUseAuthorization() }
+                  } else if allowed {
+                      manager.allowsBackgroundLocationUpdates = !watches.isEmpty
+                      manager.startUpdatingLocation()
+                  } else {
+                      for id in watches.union(singles) { deliver(id,nil,error:["code":1,"message":"Sijaintilupaa ei myönnetty."]) }
+                      watches.removeAll();singles.removeAll()
+                      manager.stopUpdatingLocation()
+                      manager.allowsBackgroundLocationUpdates=false
+                  }
+                  refreshHeading()
+              }
+              private func refreshHeading() {
+                  let settings=config?.settings
+                  let bgNeeded=background && !watches.isEmpty && settings?.mode != "gps" && (settings?.relative == true || settings?.clock == true)
+                  let should=(background ? bgNeeded : foregroundHeading) && CLLocationManager.headingAvailable()
+                  if should && !headingRunning { manager.startUpdatingHeading();headingRunning=true }
+                  else if !should && headingRunning { manager.stopUpdatingHeading();headingRunning=false;compass=nil }
+              }
+              func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { refreshLocation() }
+              func locationManager(_ manager: CLLocationManager,didFailWithError error: Error) {
+                  if let e=error as? CLError, e.code == .locationUnknown { return }
+                  let denied=(error as? CLError)?.code == .denied
+                  for id in singles { deliver(id,nil,error:["code":denied ? 1:2,"message":"Paikannus epäonnistui."]) }
+                  singles.removeAll()
+                  if denied { refreshLocation() }
+              }
+              func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+                  guard let location=locations.last,location.horizontalAccuracy>=0,abs(location.timestamp.timeIntervalSinceNow)<20 else { return }
+                  lastLocation=location
+                  if background {
+                      if !watches.isEmpty { backgroundNavigation(location) }
+                  } else {
+                      for id in watches.union(singles) { deliver(id,location) }
+                      if !singles.isEmpty { singles.removeAll();refreshLocation() }
+                  }
+              }
+              func locationManager(_ manager: CLLocationManager,didUpdateHeading newHeading: CLHeading) {
+                  guard newHeading.headingAccuracy>=0 else { return }
+                  compass=newHeading
+                  if !background { sendHeading(newHeading) }
+              }
+              private func sendHeading(_ h: CLHeading) {
+                  let magnetic=h.trueHeading<0
+                  let v=magnetic ? h.magneticHeading : h.trueHeading
+                  guard v.isFinite else { return }
+                  web.evaluateJavaScript("window.__naviHeading && window.__naviHeading(\(v),\(magnetic),\(h.headingAccuracy));",completionHandler:nil)
+              }
+              private func deliver(_ id:Int,_ location:CLLocation?,error:[String:Any]?=nil) {
+                  guard !background else { return }
+                  var pos:Any=NSNull()
+                  if let l=location {
+                      let course:Any=l.course>=0 ? l.course as Any:NSNull()
+                      let speed:Any=l.speed>=0 ? l.speed as Any:NSNull()
+                      let coords:[String:Any]=["latitude":l.coordinate.latitude,"longitude":l.coordinate.longitude,"accuracy":l.horizontalAccuracy,"altitude":l.altitude,"altitudeAccuracy":l.verticalAccuracy >= 0 ? l.verticalAccuracy as Any:NSNull(),"heading":course,"speed":speed]
+                      pos=["coords":coords,"timestamp":l.timestamp.timeIntervalSince1970*1000]
+                  }
+                  let args:[Any]=[id,pos,error.map { $0 as Any } ?? NSNull()]
+                  guard let d=try? JSONSerialization.data(withJSONObject:args),let text=String(data:d,encoding:.utf8) else { return }
+                  web.evaluateJavaScript("window.__naviDelivery && window.__naviDelivery(...\(text));",completionHandler:nil)
+              }
+              func userContentController(_ userContentController: WKUserContentController,didReceive message: WKScriptMessage) {
+                  guard message.name=="navi",message.frameInfo.isMainFrame,message.frameInfo.securityOrigin.host==host,message.frameInfo.securityOrigin.protocol=="https",
+                        let data=message.body as? [String:Any],let type=data["type"] as? String else { return }
+                  switch type {
+                  case "watch":
+                      guard let id=data["id"] as? Int else { return }
+                      if watches.isEmpty { resetNavigation() }
+                      watches.insert(id)
+                      refreshLocation()
+                  case "once":
+                      guard let id=data["id"] as? Int else { return }
+                      if let l=lastLocation,abs(l.timestamp.timeIntervalSinceNow)<3 { deliver(id,l);return }
+                      singles.insert(id);refreshLocation()
+                  case "cancel":
+                      guard let id=data["id"] as? Int else { return }
+                      watches.remove(id);singles.remove(id)
+                      if watches.isEmpty { config=nil;resetNavigation() }
+                      refreshLocation()
+                  case "heading":
+                      foregroundHeading=data["enabled"] as? Bool ?? false
+                      refreshHeading()
+                  case "snapshot":
+                      guard !watches.isEmpty,let bytes=try? JSONSerialization.data(withJSONObject:data),bytes.count<15_000_000,
+                            let s=try? JSONDecoder().decode(Snapshot.self,from:bytes),s.lat.isFinite,s.lon.isFinite,s.features.count<=18000 else { return }
+                      config=s
+                      refreshHeading()
+                  case "stop":
+                      stop()
+                  default: break
+                  }
+              }
+              private func resetNavigation() {
+                  lastCycle = .distantPast;lastEvaluation = .distantPast
+                  roadState=nil;gpxState=nil;proximity.removeAll()
+                  warnedCoverage=false;warnedAccuracy=false;firstBackground=true
+              }
+              private func stop() {
+                  watches.removeAll();singles.removeAll();foregroundHeading=false
+                  config=nil;refreshLocation();resetNavigation()
+                  speaker.stopSpeaking(at:.immediate);tone?.stop();releaseAudio()
+              }
+              func applicationDidEnterBackground(_ application:UIApplication) {
+                  resetNavigation()
+                  refreshHeading()
+                  if !watches.isEmpty {
+                      if let location=lastLocation,abs(location.timestamp.timeIntervalSinceNow)<10 { backgroundNavigation(location) }
+                      else { speak("Taustaseuranta käynnissä. Odotetaan sijaintia.",rate:config?.settings.rate ?? 110) }
+                  }
+              }
+              func applicationDidBecomeActive(_ application:UIApplication) {
+                  speaker.stopSpeaking(at:.immediate);tone?.stop();releaseAudio()
+                  refreshHeading()
+                  if let l=lastLocation,abs(l.timestamp.timeIntervalSinceNow)<10 {
+                      for id in watches { deliver(id,l) }
+                  }
+                  if didLoad { web.evaluateJavaScript("window.__naviSnapshot && window.__naviSnapshot();",completionHandler:nil) }
+              }
+              func applicationWillTerminate(_ application:UIApplication) { stop() }
+          
+              // A small native background navigation engine. It intentionally only uses the
+              // foreground snapshot and stops giving proximity guidance beyond its area.
+              private func backgroundNavigation(_ l:CLLocation) {
+                  let now=Date()
+                  let interval=config?.settings.precise == true ? 2.0:4.0
+                  guard now.timeIntervalSince(lastEvaluation)>=interval else { return }
+                  lastEvaluation=now
+                  guard l.horizontalAccuracy<=35 else {
+                      if !warnedAccuracy { warnedAccuracy=true;speak("GPS-tarkkuus heikko.",rate:config?.settings.rate ?? 110) }
+                      return
+                  }
+                  warnedAccuracy=false
+                  guard let s=config else {
+                      if !warnedCoverage { warnedCoverage=true;speak("Taustaseuranta käynnissä. Kartta-aineistoa ei ole vielä natiivissa seurannassa.",rate:110) }
+                      return
+                  }
+                  let config=s.settings
+                  let center=CLLocation(latitude:s.lat,longitude:s.lon)
+                  guard l.distance(from:center)<s.radius*0.85 else {
+                      if !warnedCoverage { warnedCoverage=true;speak("Taustaseurannan kartta-alue päättyy. Avaa sovellus uuden aineiston lataamiseksi.",rate:config.rate) }
+                      return
+                  }
+                  warnedCoverage=false
+                  let gps:Double?=l.speed>=0.5 && l.course>=0 ? l.course:nil
+                  var h:Double?
+                  if let c=compass,abs(c.timestamp.timeIntervalSinceNow)<6,c.headingAccuracy>=0 {
+                      h=c.trueHeading>=0 ? c.trueHeading:normalized(c.magneticHeading+config.declination)
+                  }
+                  let due=now.timeIntervalSince(lastCycle)>=max(10,min(90,config.interval))
+                  if due { lastCycle=now }
+                  var texts=[String]()
+                  if firstBackground {
+                      firstBackground=false
+                      texts.append("Taustaseuranta käynnissä.")
+                      if s.limited { texts.append("Kartta-aineisto rajattu.") }
+                  }
+                  var road:Nearest?,gpx:Nearest?,relation:Nearest?
+                  var nextProximity=[String:Int]()
+                  var nearby=[Nearest](),followed=[Nearest]()
+                  for f in s.features {
+                      guard let n=nearest(f,l) else { continue }
+                      if f.followed && due { followed.append(n) }
+                      switch f.group {
+                      case "roads": if config.flags["roads"] == true && (road == nil || n.distance<road!.distance) { road=n }
+                      case "routeRelations": if config.flags["routeRelations"] == true && (relation == nil || n.distance<relation!.distance) { relation=n }
+                      case "gpx": if config.flags["gpxRoutes"] == true && (gpx == nil || n.distance<gpx!.distance) { gpx=n }
+                      default:
+                          if config.flags[f.group] == true && n.distance<=20 {
+                              let old=proximity[f.id] ?? 0
+                              let stage=n.distance<=5 ? 2:(n.distance<=15 ? max(1,old):old)
+                              if stage>0 { nextProximity[f.id]=stage }
+                              if stage>old { nearby.append(n) }
+                          }
+                      }
+                  }
+                  proximity=nextProximity
+                  var onTone=false
+                  func description(_ n:Nearest) -> String {
+                      let d=n.distance>=1000 ? String(format:"%.1f kilometriä",n.distance/1000):"\(Int(n.distance.rounded())) metriä"
+                      let direction=n.distance<0.5 ? "":bearingText(n.bearing,config,gps,h)
+                      return [n.feature.name,d,direction].filter{!$0.isEmpty}.joined(separator:", ")
+                  }
+                  if let r=relation,r.distance<=7,(road == nil || road!.distance>7 || r.distance<=road!.distance+1) { road=r }
+                  if let r=road {
+                      let on=r.distance<=7
+                      if roadState != on || due {
+                          if on { onTone=true }
+                          else { texts.append("Poissa reitiltä, "+description(r)) }
+                      }
+                      roadState=on
+                  } else { roadState=nil }
+                  if let g=gpx {
+                      let on=g.distance<=7
+                      if gpxState != on || due {
+                          if on { onTone=true }
+                          else { texts.append("Poissa GPX-reitiltä, "+description(g)) }
+                      }
+                      gpxState=on
+                  } else { gpxState=nil }
+                  for n in followed.sorted(by:{$0.distance<$1.distance}).prefix(2) { texts.append(description(n)) }
+                  for n in nearby.sorted(by:{$0.distance<$1.distance}).prefix(4) { texts.append(description(n)) }
+                  if !texts.isEmpty { speak(texts.joined(separator:". "),rate:config.rate) }
+                  else if onTone { playTone() }
+              }
+              private func activateAudio() {
+                  let audio=AVAudioSession.sharedInstance()
+                  try? audio.setCategory(.playback,mode:.spokenAudio,options:[.duckOthers])
+                  try? audio.setActive(true)
+              }
+              private func releaseAudio() {
+                  if !speaker.isSpeaking && !(tone?.isPlaying ?? false) { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
+              }
+              private func speak(_ text:String,rate:Double) {
+                  guard background,!watches.isEmpty,!text.isEmpty else { return }
+                  if speaker.isSpeaking { speaker.stopSpeaking(at:.immediate) }
+                  activateAudio()
+                  let u=AVSpeechUtterance(string:text)
+                  u.voice=AVSpeechSynthesisVoice(language:"fi-FI")
+                  u.rate=min(AVSpeechUtteranceMaximumSpeechRate,max(AVSpeechUtteranceMinimumSpeechRate,AVSpeechUtteranceDefaultSpeechRate*Float(rate/100)))
+                  speaker.speak(u)
+              }
+              private func playTone() {
+                  if speaker.isSpeaking { return }
+                  let rate=22050,count=3969
+                  var wav=Data()
+                  func str(_ s:String){wav.append(contentsOf:s.utf8)}
+                  func u16(_ n:UInt16){var v=n.littleEndian;withUnsafeBytes(of:&v){wav.append(contentsOf:$0)}}
+                  func u32(_ n:UInt32){var v=n.littleEndian;withUnsafeBytes(of:&v){wav.append(contentsOf:$0)}}
+                  str("RIFF");u32(UInt32(36+count*2));str("WAVEfmt ");u32(16);u16(1);u16(1);u32(UInt32(rate));u32(UInt32(rate*2));u16(2);u16(16);str("data");u32(UInt32(count*2))
+                  for i in 0..<count {
+                      let envelope=min(1.0,Double(i)/200,Double(count-1-i)/500)
+                      let sample=Int16(sin(2 * .pi * 850 * Double(i)/Double(rate))*8000*max(0,envelope))
+                      u16(UInt16(bitPattern:sample))
+                  }
+                  activateAudio()
+                  tone=try? AVAudioPlayer(data:wav)
+                  tone?.delegate=self;tone?.play()
+                  if tone==nil { releaseAudio() }
+              }
+              func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,didFinish utterance:AVSpeechUtterance) { releaseAudio() }
+              func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,didCancel utterance:AVSpeechUtterance) { releaseAudio() }
+              func audioPlayerDidFinishPlaying(_ player:AVAudioPlayer,successfully flag:Bool) { releaseAudio() }
+          
+              // Main web content stays on the project server. Do not grant the native
+              // location bridge to third-party origins or subframes.
+              func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
+                  guard let u=action.request.url else { decisionHandler(.cancel);return }
+                  if action.shouldPerformDownload && (u.host==host || u.scheme=="blob") { decisionHandler(.download);return }
+                  if action.targetFrame?.isMainFrame == false { decisionHandler(.allow);return }
+                  if u.scheme=="https",u.host==host { decisionHandler(.allow);return }
+                  if action.navigationType == .linkActivated,u.scheme=="https" { UIApplication.shared.open(u) }
+                  decisionHandler(.cancel)
+              }
+              func webView(_ webView:WKWebView,decidePolicyFor response:WKNavigationResponse,decisionHandler:@escaping(WKNavigationResponsePolicy)->Void) {
+                  if !response.canShowMIMEType && response.response.url?.host==host { decisionHandler(.download) }
+                  else { decisionHandler(.allow) }
+              }
+              func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { didLoad=true }
+              func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stop();webView.reload() }
+              func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {
+                  let a=UIAlertController(title:"Sovellusta ei saatu avattua",message:"Tarkista verkkoyhteys ja yritä uudelleen.",preferredStyle:.alert)
+                  a.addAction(UIAlertAction(title:"Yritä uudelleen",style:.default){_ in webView.load(URLRequest(url:appURL))})
+                  a.addAction(UIAlertAction(title:"Peruuta",style:.cancel))
+                  window?.rootViewController?.present(a,animated:true)
+              }
+              func webView(_ webView:WKWebView,requestMediaCapturePermissionFor origin:WKSecurityOrigin,initiatedByFrame frame:WKFrameInfo,type:WKMediaCaptureType,decisionHandler:@escaping(WKPermissionDecision)->Void) {
+                  decisionHandler(origin.host==host && origin.protocol=="https" && frame.isMainFrame && type == .camera ? .prompt:.deny)
+              }
+              private func alert(_ message:String,_ action: @escaping()->Void) {
+                  let a=UIAlertController(title:nil,message:message,preferredStyle:.alert)
+                  a.addAction(UIAlertAction(title:"OK",style:.default){_ in action()})
+                  window?.rootViewController?.present(a,animated:true)
+              }
+              func webView(_ webView:WKWebView,runJavaScriptAlertPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping()->Void) { alert(message,completionHandler) }
+              func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping(Bool)->Void) {
+                  let a=UIAlertController(title:nil,message:message,preferredStyle:.alert)
+                  a.addAction(UIAlertAction(title:"Peruuta",style:.cancel){_ in completionHandler(false)})
+                  a.addAction(UIAlertAction(title:"OK",style:.default){_ in completionHandler(true)})
+                  window?.rootViewController?.present(a,animated:true)
+              }
+              func webView(_ webView:WKWebView,runJavaScriptTextInputPanelWithPrompt prompt:String,defaultText:String?,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping(String?)->Void) {
+                  let a=UIAlertController(title:prompt,message:nil,preferredStyle:.alert)
+                  a.addTextField{$0.text=defaultText}
+                  a.addAction(UIAlertAction(title:"Peruuta",style:.cancel){_ in completionHandler(nil)})
+                  a.addAction(UIAlertAction(title:"OK",style:.default){_ in completionHandler(a.textFields?.first?.text)})
+                  window?.rootViewController?.present(a,animated:true)
+              }
+              func webView(_ webView:WKWebView,navigationAction:WKNavigationAction,didBecome download:WKDownload) { download.delegate=self }
+              func webView(_ webView:WKWebView,navigationResponse:WKNavigationResponse,didBecome download:WKDownload) { download.delegate=self }
+              func download(_ download:WKDownload,decideDestinationUsing response:URLResponse,suggestedFilename:String,completionHandler:@escaping(URL?)->Void) {
+                  let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+                  do {
+                      try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+                      let name=(suggestedFilename as NSString).lastPathComponent
+                      let url=folder.appendingPathComponent(name.isEmpty ? "karttadata.json":name)
+                      downloads[ObjectIdentifier(download)]=url;completionHandler(url)
+                  } catch { completionHandler(nil) }
+              }
+              func downloadDidFinish(_ download:WKDownload) {
+                  guard let url=downloads.removeValue(forKey:ObjectIdentifier(download)) else { return }
+                  let share=UIActivityViewController(activityItems:[url],applicationActivities:nil)
+                  share.popoverPresentationController?.sourceView=web
+                  share.popoverPresentationController?.sourceRect=web.bounds
+                  window?.rootViewController?.present(share,animated:true)
+              }
+              func download(_ download:WKDownload,didFailWithError error:Error,resumeData:Data?) {
+                  downloads.removeValue(forKey:ObjectIdentifier(download))
+                  alert("Tiedoston vienti epäonnistui.",{})
+              }
+          }
+          END_Navi_swift
+          cat > Payload/Navi.app/bridge.js <<'END_bridge_js'
+          (() => {
+            'use strict';
+            if (location.origin !== 'https://nav.lakipohjala.fi') return;
+            const post = (type, data={}) => window.webkit.messageHandlers.navi.postMessage({type,...data});
+            const callbacks = new Map();
+            let nextId = 1, lastSnapshotAt = 0, lastKey = '', lastLat = null, lastLon = null, headingWanted = false;
+            function request(watch, success, error, options={}) {
+              const id = nextId++;
+              callbacks.set(id,{watch,success,error,timer:null});
+              if(!watch && Number.isFinite(options.timeout)) {
+                callbacks.get(id).timer=setTimeout(()=>{if(!callbacks.has(id))return;cancel(id);error?.({code:3,message:'Paikannuksen aikakatkaisu'});}, Math.max(1000,options.timeout));
+              }
+              post(watch?'watch':'once',{id});
+              return id;
+            }
+            function cancel(id) { const cb=callbacks.get(id);if(cb?.timer)clearTimeout(cb.timer);callbacks.delete(id);post('cancel',{id}); }
+            const geo={
+              getCurrentPosition:(success,error,options)=>request(false,success,error,options),
+              watchPosition:(success,error,options)=>request(true,success,error,options),
+              clearWatch:cancel
+            };
+            // Replace only the public geolocation methods used by this web app.
+            try { Object.defineProperty(navigator,'geolocation',{configurable:true,value:geo}); }
+            catch(e) { try { for(const key of Object.keys(geo))Object.defineProperty(navigator.geolocation,key,{value:geo[key],configurable:true}); }catch(_){} }
+            window.__naviDelivery=(id,position,error)=>{
+              const cb=callbacks.get(id);if(!cb)return;
+              if(!cb.watch){clearTimeout(cb.timer);callbacks.delete(id);}
+              if(error){cb.error?.(error);return;}
+              cb.success(position);
+              if(cb.watch)snapshot(false);
+            };
+            window.__naviHeading=(value,magnetic,accuracy)=>{
+              try{
+                if(!cpNeeded())return;
+                compassPermission=true;
+                if(!compassListening)cpSync(false);
+                if(magnetic)cpEvent({webkitCompassHeading:value,webkitCompassAccuracy:accuracy});
+                else cpEvent({absolute:true,alpha:(360-value)%360});
+              }catch(_){}
+            };
+            const groups={roads:'mdRoadsCb',routeRelations:'mdRouteRelationsCb',gpxRoutes:'mdGpxCb',ownPlaces:'mdOwnPlacesCb',waters:'mdWaterCb',outdoor:'mdOutdoorCb',parking:'mdParkingCb',transit:'mdTransitCb',structures:'mdStructuresCb',landtypes:'mdLandtypesCb',barriers:'mdBarriersCb',elevations:'mdElevationsCb'};
+            const checked=(id,fallback=false)=>document.getElementById(id)?.checked??fallback;
+            const value=(id,fallback)=>document.getElementById(id)?.value??fallback;
+            function snapshot(force) {
+              try {
+                if(!mdState.running||mdState.simulationMode)return;
+                const lat=mdState.currentLat,lon=mdState.currentLon;
+                if(!Number.isFinite(lat)||!Number.isFinite(lon))return;
+                const now=Date.now();
+                const flags=Object.fromEntries(Object.entries(groups).map(([k,id])=>[k,checked(id)]));
+                const settings={flags,mode:value('compassMode','auto'),interval:Number(value('mdAnnouncementInterval',20)),rate:Number(value('mdSpeechRate',110)),cardinal:checked('dirCardinal',true),relative:checked('dirRelative',true),clock:checked('dirClock'),degrees:checked('dirDegrees'),declination:Number(value('compassDeclination',0)),precise:value('cpRate','normal')==='precise'};
+                const follow=mdState.followTargets||[];
+                const key=JSON.stringify([settings,follow,Object.keys(groups).map(k=>(mdState[k]||[]).length)]);
+                const moved=lastLat===null||haversine(lastLat,lastLon,lat,lon)>200;
+                if(!force && key===lastKey && !moved && now-lastSnapshotAt<30000)return;
+                if(!force && key===lastKey && now-lastSnapshotAt<3000)return;
+                const radius=3000;
+                const features=[];let points=0,limited=false;
+                const seen=new Set(),followKeys=new Set(follow.map(t=>t.key));
+                function add(k,f,followed=false){
+                  const group=k==='gpxRoutes'?'gpx':k;
+                  const id=group+':'+String(f.id??f.name??'');
+                  if(seen.has(id))return;
+                  let coords=k==='ownPlaces'?[{lat:f.lat,lon:f.lon}]:f.coords;
+                  if(!Array.isArray(coords)||!coords.length)return;
+                  coords=coords.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).map(p=>[p.lat,p.lon]);
+                  if(!coords.length)return;
+                  if(features.length>=18000||points+coords.length>180000){limited=true;return;}
+                  seen.add(id);points+=coords.length;
+                  features.push({id,group,name:(k==='ownPlaces'||k==='gpxRoutes')?(f.name||'Kohde'):mdFeatureName(f),coords,closed:!!f.closed,followed:followed||followKeys.has(id)});
+                }
+                for(const t of follow){const k=t.group==='gpx'?'gpxRoutes':t.group;const f=(mdState[k]||[]).find(x=>(k==='gpxRoutes'?'gpx':k)+':'+String(x.id??x.name??'')===t.key);if(f)add(k,f,true);}
+                for(const k of Object.keys(groups)){
+                  if(!flags[k])continue;
+                  const list=mdState[k]||[];
+                  const nearby=k==='ownPlaces'?list.filter(f=>haversine(lat,lon,f.lat,f.lon)<=radius):mdSpatialNearby(list,lat,lon,radius);
+                  for(const f of nearby)add(k,f);
+                }
+                post('snapshot',{lat,lon,radius,limited,settings,features});
+                lastKey=key;lastLat=lat;lastLon=lon;lastSnapshotAt=now;
+              } catch(e) { /* web version remains usable even if bridge schema changes */ }
+            }
+            window.__naviSnapshot=()=>snapshot(true);
+            function tick(){
+              try{
+                const want=typeof cpNeeded==='function'&&cpNeeded();
+                if(want!==headingWanted){headingWanted=want;post('heading',{enabled:want});}
+                snapshot(false);
+              }catch(_){}
+            }
+            document.addEventListener('DOMContentLoaded',()=>{
+              document.addEventListener('change',()=>snapshot(true));
+              document.addEventListener('visibilitychange',()=>{if(document.hidden)snapshot(true);else tick();});
+              window.addEventListener('pagehide',()=>post('stop'));
+              setInterval(tick,1000);tick();
+            });
+          })();
+          END_bridge_js
+          cat > Payload/Navi.app/Info.plist <<'END_Info_plist'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+          	<key>CFBundleDisplayName</key>
+          	<string>GPX Navi iOS</string>
+          	<key>CFBundleExecutable</key>
+          	<string>Navi</string>
+          	<key>CFBundleIdentifier</key>
+          	<string>fi.lakipohjala.navi.ios</string>
+          	<key>CFBundleInfoDictionaryVersion</key>
+          	<string>6.0</string>
+          	<key>CFBundleName</key>
+          	<string>Gpx Navi</string>
+          	<key>CFBundlePackageType</key>
+          	<string>APPL</string>
+          	<key>CFBundleShortVersionString</key>
+          	<string>0.1.0</string>
+          	<key>CFBundleSupportedPlatforms</key>
+          	<array>
+          		<string>iPhoneOS</string>
+          	</array>
+          	<key>CFBundleVersion</key>
+          	<string>1</string>
+          	<key>LSRequiresIPhoneOS</key>
+          	<true/>
+          	<key>MinimumOSVersion</key>
+          	<string>16.0</string>
+          	<key>NSCameraUsageDescription</key>
+          	<string>Kameraa käytetään ympäristön kuvauksiin vain, kun otat kuvan tai käynnistät livetilan.</string>
+          	<key>NSLocationWhenInUseUsageDescription</key>
+          	<string>Sijaintia käytetään navigointiin. GPS-seuranta voi jatkua näytön ollessa lukittuna, kun olet käynnistänyt seurannan.</string>
+          	<key>UIBackgroundModes</key>
+          	<array>
+          		<string>location</string>
+          		<string>audio</string>
+          	</array>
+          	<key>UIDeviceFamily</key>
+          	<array>
+          		<integer>1</integer>
+          		<integer>2</integer>
+          	</array>
+          	<key>UILaunchScreen</key>
+          	<dict/>
+          	<key>UIRequiredDeviceCapabilities</key>
+          	<array>
+          		<string>arm64</string>
+          	</array>
+          	<key>UISupportedInterfaceOrientations</key>
+          	<array>
+          		<string>UIInterfaceOrientationPortrait</string>
+          	</array>
+          </dict>
+          </plist>
+          END_Info_plist
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -target arm64-apple-ios16.0 -sdk "$SDK" -O Navi.swift -o Payload/Navi.app/Navi
+          plutil -lint Payload/Navi.app/Info.plist
+          chmod +x Payload/Navi.app/Navi
+          codesign --force --sign - Payload/Navi.app
+          codesign --verify --verbose Payload/Navi.app
+          mkdir -p output
+          zip -qry output/GpxNavi-iOS-test.ipa Payload
+          unzip -l output/GpxNavi-iOS-test.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GpxNavi-iOS-test
+          path: output/GpxNavi-iOS-test.ipa
+          retention-days: 14
+          if-no-files-found: error
